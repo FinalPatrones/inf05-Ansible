@@ -2,6 +2,8 @@
   ansible.builtin.service:
     name: fail2ban
     state: restarted
+  # En --check el paquete todavía no está instalado.
+  ignore_errors: "{{ ansible_check_mode }}"
 
 - name: Recargar SSH
   ansible.builtin.service:
