@@ -1,0 +1,25 @@
+# {{ ansible_managed }} — FinalPatrones/inf05-Ansible, rol nginx.
+server {
+	listen 80 default_server;
+	listen [::]:80 default_server;
+
+	root /var/www/html;
+	index index.html index.htm index.nginx-debian.html;
+
+	server_name _;
+
+	# Rutas de Acciones UD (inf01), instaladas por inf04-Despliegue.
+	include snippets/acciones-ud.conf;
+
+	location / {
+		try_files $uri $uri/ =404;
+	}
+{% if nginx_holamundo_api %}
+
+	# HolaMundo (contenedor en 127.0.0.1:8000). Las rutas /api/<recurso> de
+	# Acciones UD tienen un prefijo más largo y se atienden primero.
+	location /api/ {
+		proxy_pass http://localhost:8000/;
+	}
+{% endif %}
+}

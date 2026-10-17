@@ -1,0 +1,7 @@
+usuario_servicio: ubuntu
+firewall_puertos_tcp: [22, 80, 443]
+ssh_password_autenticacion: true
+ssh_llaves_autorizadas: []
+fail2ban_maxretry: 5
+fail2ban_bantime: 1h
+fail2ban_findtime: 10m

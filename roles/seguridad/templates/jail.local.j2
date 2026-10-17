@@ -1,0 +1,7 @@
+# {{ ansible_managed }} — FinalPatrones/inf05-Ansible, rol seguridad.
+[sshd]
+enabled  = true
+backend  = systemd
+maxretry = {{ fail2ban_maxretry }}
+findtime = {{ fail2ban_findtime }}
+bantime  = {{ fail2ban_bantime }}

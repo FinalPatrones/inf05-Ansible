@@ -1,0 +1,21 @@
+# Variables de la VPS. Cada rol documenta sus valores por defecto en roles/<rol>/defaults/main.yml.
+
+usuario_servicio: ubuntu
+
+# base
+zona_horaria: America/Bogota
+swap_tamano_mb: 2048
+
+# nginx: conserva la ruta /api/ de HolaMundo (contenedor en 127.0.0.1:8000)
+nginx_holamundo_api: true
+
+# seguridad
+firewall_puertos_tcp: [22, 80, 443]
+# Mantener en true hasta que todos tengan llave SSH en ssh_llaves_autorizadas.
+ssh_password_autenticacion: true
+ssh_llaves_autorizadas: []
+
+# github_runner
+github_org: FinalPatrones
+runner_nombre: vps-acciones-ud
+runner_etiquetas: acciones-ud

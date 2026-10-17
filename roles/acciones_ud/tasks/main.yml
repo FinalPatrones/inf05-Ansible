@@ -1,0 +1,26 @@
+# Carpetas del host del catálogo (bind mounts): config, certs, logs (db15),
+# backups (db16) y despliegue (compose de inf04). Los secretos de config/ los
+# genera inf04; este rol solo garantiza la carpeta y sus permisos.
+- name: Crear la carpeta base de Acciones UD
+  ansible.builtin.file:
+    path: "{{ acciones_ud_base }}"
+    state: directory
+    owner: "{{ usuario_servicio }}"
+    group: "{{ usuario_servicio }}"
+    mode: "0755"
+
+- name: Crear las carpetas del host
+  ansible.builtin.file:
+    path: "{{ acciones_ud_base }}/{{ item.nombre }}"
+    state: directory
+    owner: "{{ usuario_servicio }}"
+    group: "{{ usuario_servicio }}"
+    mode: "{{ item.modo }}"
+  loop:
+    - { nombre: config, modo: "0700" }
+    - { nombre: certs, modo: "0750" }
+    - { nombre: logs, modo: "0755" }
+    - { nombre: backups, modo: "0750" }
+    - { nombre: despliegue, modo: "0755" }
+  loop_control:
+    label: "{{ item.nombre }}"

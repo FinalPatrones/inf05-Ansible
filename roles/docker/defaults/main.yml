@@ -1,0 +1,7 @@
+usuario_servicio: ubuntu
+docker_paquetes:
+  - docker-ce
+  - docker-ce-cli
+  - containerd.io
+  - docker-buildx-plugin
+  - docker-compose-plugin

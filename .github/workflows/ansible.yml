@@ -1,0 +1,57 @@
+# Ansible de la VPS (inf05), ejecutado por el runner self-hosted de la organización
+# directamente sobre el host (--connection=local).
+#   push a dev o pull request → modo de prueba: --check --diff (no cambia nada)
+#   push a main               → aplica los cambios
+#   Run workflow              → elegir modo y etiquetas a mano
+
+name: Ansible
+
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      modo:
+        description: "prueba (--check --diff) o aplicar"
+        type: choice
+        options: [prueba, aplicar]
+        default: prueba
+      etiquetas:
+        description: "Roles a ejecutar (base,docker,nginx,acciones_ud,runner,seguridad); vacío = todos"
+        required: false
+        default: ""
+
+concurrency:
+  group: ansible-vps
+  cancel-in-progress: false
+
+jobs:
+  ansible:
+    name: Ansible en la VPS
+    runs-on: [self-hosted, acciones-ud]
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Instalar Ansible
+        run: |
+          command -v ansible-playbook >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq ansible-core; }
+          ansible-galaxy collection install -r requirements.yml
+          ansible-playbook --version | head -1
+
+      - name: Revisar sintaxis
+        run: ansible-playbook sitio.yml --syntax-check
+
+      - name: Ejecutar playbook
+        env:
+          MODO: >-
+            ${{ (github.event_name == 'workflow_dispatch' && inputs.modo == 'aplicar')
+                || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+                && 'aplicar' || 'prueba' }}
+          ETIQUETAS: ${{ inputs.etiquetas }}
+        run: |
+          args=(sitio.yml --connection=local --limit acciones-ud-vps --diff)
+          [ "$MODO" = "aplicar" ] || args+=(--check)
+          [ -z "$ETIQUETAS" ] || args+=(--tags "$ETIQUETAS")
+          echo "Modo: $MODO"
+          ansible-playbook "${args[@]}"

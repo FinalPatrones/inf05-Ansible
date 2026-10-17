@@ -1,0 +1,42 @@
+# Docker CE desde el repositorio oficial. No toca /etc/docker/daemon.json para no
+# reiniciar el demonio (y con él los contenedores) en cada ejecución.
+- name: Crear la carpeta de llaves de apt
+  ansible.builtin.file:
+    path: /etc/apt/keyrings
+    state: directory
+    mode: "0755"
+
+- name: Descargar la llave del repositorio de Docker
+  ansible.builtin.get_url:
+    url: https://download.docker.com/linux/ubuntu/gpg
+    dest: /etc/apt/keyrings/docker.asc
+    mode: "0644"
+    force: false
+
+- name: Configurar el repositorio de Docker
+  ansible.builtin.deb822_repository:
+    name: docker
+    types: [deb]
+    uris: https://download.docker.com/linux/ubuntu
+    suites: ["{{ ansible_facts['distribution_release'] }}"]
+    components: [stable]
+    architectures: [amd64]
+    signed_by: /etc/apt/keyrings/docker.asc
+
+- name: Instalar Docker Engine y Compose
+  ansible.builtin.apt:
+    name: "{{ docker_paquetes }}"
+    state: present
+    update_cache: true
+
+- name: Mantener Docker activo
+  ansible.builtin.service:
+    name: docker
+    state: started
+    enabled: true
+
+- name: Permitir que el usuario del servicio use Docker
+  ansible.builtin.user:
+    name: "{{ usuario_servicio }}"
+    groups: docker
+    append: true

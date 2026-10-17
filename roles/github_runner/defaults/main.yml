@@ -1,0 +1,10 @@
+usuario_servicio: ubuntu
+github_org: FinalPatrones
+runner_nombre: vps-acciones-ud
+runner_etiquetas: acciones-ud
+runner_dir: "/home/{{ usuario_servicio }}/srv/actions-runner-org"
+# Versión que se descarga solo si el runner no existe; luego se actualiza solo.
+runner_version: "2.337.0"
+# Token de registro (gh api -X POST orgs/<org>/actions/runners/registration-token).
+# Solo se usa la primera vez: -e runner_token=...
+runner_token: ""

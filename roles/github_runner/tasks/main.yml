@@ -1,0 +1,55 @@
+# Runner self-hosted de la organización, que ejecuta los CD de todos los repos.
+# Si ya está registrado solo verifica que el servicio esté activo.
+- name: Revisar si el runner ya está registrado
+  ansible.builtin.stat:
+    path: "{{ runner_dir }}/.runner"
+  register: runner_registrado
+
+- name: Registrar el runner (solo la primera vez)
+  when: not runner_registrado.stat.exists
+  block:
+    - name: Exigir el token de registro
+      ansible.builtin.assert:
+        that: runner_token | length > 0
+        fail_msg: "El runner no está registrado: ejecutar con -e runner_token=<token de registro de {{ github_org }}>"
+
+    - name: Crear la carpeta del runner
+      ansible.builtin.file:
+        path: "{{ runner_dir }}"
+        state: directory
+        owner: "{{ usuario_servicio }}"
+        group: "{{ usuario_servicio }}"
+        mode: "0755"
+
+    - name: Descargar y descomprimir el runner
+      ansible.builtin.unarchive:
+        src: "https://github.com/actions/runner/releases/download/v{{ runner_version }}/actions-runner-linux-x64-{{ runner_version }}.tar.gz"
+        dest: "{{ runner_dir }}"
+        remote_src: true
+        owner: "{{ usuario_servicio }}"
+        group: "{{ usuario_servicio }}"
+        creates: "{{ runner_dir }}/config.sh"
+
+    - name: Configurar el runner en la organización
+      become: true
+      become_user: "{{ usuario_servicio }}"
+      ansible.builtin.command:
+        cmd: >-
+          ./config.sh --unattended --url https://github.com/{{ github_org }}
+          --token {{ runner_token }} --name {{ runner_nombre }}
+          --labels {{ runner_etiquetas }} --runnergroup Default --work _work
+        chdir: "{{ runner_dir }}"
+        creates: "{{ runner_dir }}/.runner"
+      no_log: true
+
+    - name: Instalar el runner como servicio
+      ansible.builtin.command:
+        cmd: "./svc.sh install {{ usuario_servicio }}"
+        chdir: "{{ runner_dir }}"
+        creates: "/etc/systemd/system/actions.runner.{{ github_org }}.{{ runner_nombre }}.service"
+
+- name: Mantener el runner activo
+  ansible.builtin.service:
+    name: "actions.runner.{{ github_org }}.{{ runner_nombre }}.service"
+    state: started
+    enabled: true

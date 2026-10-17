@@ -1,0 +1,19 @@
+# inf05 — Configuración del host de Acciones UD.
+# Deja la VPS en el estado base que necesitan inf04 (compose) e inf01 (Nginx).
+# Las aplicaciones y las rutas de Nginx las despliega inf04-Despliegue, no este playbook.
+- name: Configurar la VPS de Acciones UD
+  hosts: vps
+  become: true
+  roles:
+    - role: base
+      tags: [base]
+    - role: docker
+      tags: [docker]
+    - role: nginx
+      tags: [nginx]
+    - role: acciones_ud
+      tags: [acciones_ud]
+    - role: github_runner
+      tags: [runner]
+    - role: seguridad
+      tags: [seguridad]

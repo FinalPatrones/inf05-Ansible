@@ -1,0 +1,10 @@
+# Inventario de producción de Acciones UD.
+# Desde el runner de la VPS se ejecuta con --connection=local; desde un equipo
+# del equipo se ejecuta por SSH contra ansible_host.
+all:
+  children:
+    vps:
+      hosts:
+        acciones-ud-vps:
+          ansible_host: 51.161.102.40
+          ansible_user: ubuntu

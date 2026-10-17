@@ -1,0 +1,3 @@
+# Las variables se comparten entre roles desde inventory/group_vars, sin prefijo de rol.
+skip_list:
+  - var-naming[no-role-prefix]

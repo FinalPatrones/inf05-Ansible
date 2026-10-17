@@ -1,0 +1,12 @@
+zona_horaria: Etc/UTC
+swap_tamano_mb: 0
+swap_archivo: /swapfile
+swap_swappiness: 10
+paquetes_base:
+  - ca-certificates
+  - curl
+  - git
+  - jq
+  - unzip
+  - rsync
+  - unattended-upgrades

@@ -1,0 +1,37 @@
+# Nginx del host (inf01). Este rol administra la instalación y el server por
+# defecto; las rutas (snippets/acciones-ud.conf) y las zonas (conf.d/acciones-ud-zonas.conf)
+# las instala el CD de inf04-Despliegue.
+- name: Instalar Nginx
+  ansible.builtin.apt:
+    name: nginx
+    state: present
+
+- name: Crear las rutas de Acciones UD vacías si inf04 aún no las instaló
+  ansible.builtin.copy:
+    dest: "{{ item }}"
+    content: "# Lo reemplaza el CD de FinalPatrones/inf04-Despliegue.\n"
+    mode: "0644"
+    force: false
+  loop:
+    - /etc/nginx/snippets/acciones-ud.conf
+    - /etc/nginx/conf.d/acciones-ud-zonas.conf
+
+- name: Configurar el server por defecto
+  ansible.builtin.template:
+    src: default.j2
+    dest: /etc/nginx/sites-available/default
+    mode: "0644"
+    backup: true
+  notify: Recargar Nginx
+
+- name: Habilitar el server por defecto
+  ansible.builtin.file:
+    src: /etc/nginx/sites-available/default
+    dest: /etc/nginx/sites-enabled/default
+    state: link
+
+- name: Mantener Nginx activo
+  ansible.builtin.service:
+    name: nginx
+    state: started
+    enabled: true

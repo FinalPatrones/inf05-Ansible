@@ -1,0 +1,56 @@
+# Firewall, fail2ban y SSH. Los puertos de los contenedores se publican solo en
+# 127.0.0.1, así que la única entrada pública es Nginx (80/443) y SSH (22).
+- name: Instalar ufw y fail2ban
+  ansible.builtin.apt:
+    name: [ufw, fail2ban]
+    state: present
+
+- name: Permitir los puertos públicos
+  community.general.ufw:
+    rule: allow
+    port: "{{ item }}"
+    proto: tcp
+  loop: "{{ firewall_puertos_tcp }}"
+
+- name: Activar el firewall denegando lo demás
+  community.general.ufw:
+    state: enabled
+    policy: deny
+    direction: incoming
+
+- name: Configurar fail2ban para SSH
+  ansible.builtin.template:
+    src: jail.local.j2
+    dest: /etc/fail2ban/jail.d/acciones-ud.local
+    mode: "0644"
+  notify: Reiniciar fail2ban
+
+- name: Mantener fail2ban activo
+  ansible.builtin.service:
+    name: fail2ban
+    state: started
+    enabled: true
+
+- name: Autorizar las llaves SSH del equipo
+  ansible.posix.authorized_key:
+    user: "{{ usuario_servicio }}"
+    key: "{{ item }}"
+    state: present
+  loop: "{{ ssh_llaves_autorizadas }}"
+
+# sshd toma el primer valor que encuentra: 00-* gana a 50-cloud-init.conf.
+- name: Desactivar el acceso por contraseña
+  ansible.builtin.copy:
+    dest: /etc/ssh/sshd_config.d/00-acciones-ud.conf
+    content: "PasswordAuthentication no\n"
+    mode: "0644"
+    validate: sshd -t -f %s
+  when: not ssh_password_autenticacion
+  notify: Recargar SSH
+
+- name: Mantener el acceso por contraseña (valor por defecto del proveedor)
+  ansible.builtin.file:
+    path: /etc/ssh/sshd_config.d/00-acciones-ud.conf
+    state: absent
+  when: ssh_password_autenticacion
+  notify: Recargar SSH
