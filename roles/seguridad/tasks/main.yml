@@ -30,6 +30,8 @@
     name: fail2ban
     state: started
     enabled: true
+  # En --check el paquete todavía no está instalado.
+  ignore_errors: "{{ ansible_check_mode }}"
 
 - name: Autorizar las llaves SSH del equipo
   ansible.posix.authorized_key:
