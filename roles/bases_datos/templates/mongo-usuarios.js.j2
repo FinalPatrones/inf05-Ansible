@@ -1,0 +1,17 @@
+// {{ ansible_managed }} — FinalPatrones/inf05-Ansible, rol bases_datos.
+// Crea o actualiza los usuarios de db03. Imprime CREADO:<usuario> al crear.
+const admin = db.getSiblingDB('admin');
+admin.auth('root', {{ datos_secretos.MONGO_ROOT_PASSWORD | to_json }});
+const usuarios = [
+{% for u in mongo_usuarios %}
+  { user: {{ u.ms | to_json }}, pwd: {{ datos_secretos['MONGO_' ~ u.ms | upper] | to_json }}, roles: {{ u.roles | to_json }} },
+{% endfor %}
+];
+for (const u of usuarios) {
+  if (admin.getUser(u.user)) {
+    admin.updateUser(u.user, { pwd: u.pwd, roles: u.roles });
+  } else {
+    admin.createUser({ user: u.user, pwd: u.pwd, roles: u.roles });
+    print('CREADO:' + u.user);
+  }
+}

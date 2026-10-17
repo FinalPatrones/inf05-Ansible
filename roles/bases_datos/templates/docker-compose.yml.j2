@@ -1,0 +1,111 @@
+# {{ ansible_managed }} — FinalPatrones/inf05-Ansible, rol bases_datos.
+#
+# Bases de datos de Acciones UD: db01 PostgreSQL, db03 MongoDB, db04 redis-cache
+# y db05 redis-state. Las contraseñas llegan por env_file desde
+# {{ datos_config_dir }}/dbNN.env (0600), nunca están en este archivo.
+# Los ms# las alcanzan por la red {{ datos_red }} con el nombre del servicio (db01, db03…).
+
+name: {{ datos_proyecto }}
+
+x-base: &base
+  restart: unless-stopped
+  networks: [datos]
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "3"
+
+services:
+  db01:
+    <<: *base
+    image: {{ db01_imagen }}
+    container_name: acciones-ud-db01
+    hostname: db01
+    mem_limit: {{ db01_memoria }}
+    shm_size: 128m
+    env_file: [{{ datos_config_dir }}/db01.env]
+    ports: ["127.0.0.1:{{ db01_puerto }}:5432"]
+    # PostgreSQL 18 guarda los datos en /var/lib/postgresql/<versión>/docker.
+    volumes: [pg_primary_data:/var/lib/postgresql]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  db03:
+    <<: *base
+    image: {{ db03_imagen }}
+    container_name: acciones-ud-db03
+    hostname: db03
+    mem_limit: {{ db03_memoria }}
+    command: ["mongod", "--wiredTigerCacheSizeGB", "{{ db03_cache_wiredtiger_gb }}"]
+    env_file: [{{ datos_config_dir }}/db03.env]
+    ports: ["127.0.0.1:{{ db03_puerto }}:27017"]
+    volumes: [mongo_data:/data/db]
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--norc", "--eval", "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  # db04: volátil a propósito (sin volumen, sin RDB ni AOF, LRU).
+  db04:
+    <<: *base
+    image: {{ redis_imagen }}
+    container_name: acciones-ud-db04
+    hostname: db04
+    mem_limit: {{ db04_memoria }}
+    env_file: [{{ datos_config_dir }}/db04.env]
+    command:
+      - sh
+      - -c
+      - >-
+        exec redis-server --requirepass "$$REDISCLI_AUTH"
+        --maxmemory {{ db04_maxmemory }} --maxmemory-policy allkeys-lru
+        --save "" --appendonly no
+    ports: ["127.0.0.1:{{ db04_puerto }}:6379"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+
+  # db05: estado que no se puede perder (noeviction, AOF cada segundo).
+  db05:
+    <<: *base
+    image: {{ redis_imagen }}
+    container_name: acciones-ud-db05
+    hostname: db05
+    mem_limit: {{ db05_memoria }}
+    env_file: [{{ datos_config_dir }}/db05.env]
+    command:
+      - sh
+      - -c
+      - >-
+        exec redis-server --requirepass "$$REDISCLI_AUTH"
+        --maxmemory {{ db05_maxmemory }} --maxmemory-policy noeviction
+        --appendonly yes --appendfsync everysec
+    ports: ["127.0.0.1:{{ db05_puerto }}:6379"]
+    volumes: [redis_state_data:/data]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+
+networks:
+  datos:
+    name: {{ datos_red }}
+
+# db08, db10 y db11 del catálogo.
+volumes:
+  pg_primary_data:
+    name: pg_primary_data
+  mongo_data:
+    name: mongo_data
+  redis_state_data:
+    name: redis_state_data

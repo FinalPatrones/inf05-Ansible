@@ -1,0 +1,53 @@
+usuario_servicio: ubuntu
+acciones_ud_base: /srv/acciones-ud
+
+# Proyecto de Compose propio de las bases (no se mezcla con el de inf04).
+datos_proyecto: acciones-ud-datos
+datos_dir: "{{ acciones_ud_base }}/datos"
+datos_config_dir: "{{ acciones_ud_base }}/config"
+# Red que comparten las bases con los ms# (red "datos" del catálogo).
+datos_red: acciones-ud-datos
+
+# Imágenes (versión mayor fija).
+db01_imagen: postgres:18-alpine
+db03_imagen: mongo:8.0
+redis_imagen: redis:8-alpine
+
+# Puertos publicados solo en 127.0.0.1 (túnel SSH y módulos de Ansible).
+db01_puerto: 5432
+db03_puerto: 27017
+db04_puerto: 6379
+db05_puerto: 6380
+
+# Límites de memoria de los contenedores.
+db01_memoria: 512m
+db03_memoria: 512m
+db03_cache_wiredtiger_gb: 0.25
+db04_memoria: 160m
+db04_maxmemory: 128mb
+db05_memoria: 96m
+db05_maxmemory: 64mb
+
+# db01: una base y un usuario por servicio (catálogo, sección 4).
+postgres_bases:
+  - { ms: ms01, base: bd_identidad }
+  - { ms: ms02, base: bd_mercados }
+  - { ms: ms04, base: bd_ordenes }
+  - { ms: ms05, base: bd_ejecucion }
+  - { ms: ms06, base: bd_portafolio }
+  - { ms: ms07, base: bd_alertas }
+  - { ms: ms09, base: bd_cumplimiento }
+  - { ms: ms10, base: bd_reportes }
+  - { ms: ms11, base: bd_suscripciones }
+  - { ms: ms12, base: bd_asesoria }
+
+# db03: usuarios en la base admin con roles por base.
+mongo_usuarios:
+  - { ms: ms03, base: mdb_mercado, roles: [{ db: mdb_mercado, role: readWrite }] }
+  - { ms: ms08, base: mdb_notificaciones, roles: [{ db: mdb_notificaciones, role: readWrite }] }
+  - { ms: ms07, base: mdb_mercado, roles: [{ db: mdb_mercado, role: read }] }
+  - { ms: ms10, base: mdb_mercado, roles: [{ db: mdb_mercado, role: read }] }
+
+# Clientes de cada Redis (reciben la URL en su archivo de conexión).
+redis_cache_clientes: [ms02, ms03, ms06, ms07, ms13]
+redis_state_clientes: [ms01, ms02, ms07, ms13]

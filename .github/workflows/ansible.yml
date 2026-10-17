@@ -18,7 +18,7 @@ on:
         options: [prueba, aplicar]
         default: prueba
       etiquetas:
-        description: "Roles a ejecutar (base,docker,nginx,acciones_ud,runner,seguridad); vacío = todos"
+        description: "Roles a ejecutar (base,docker,nginx,acciones_ud,bases_datos,runner,seguridad); vacío = todos"
         required: false
         default: ""
 

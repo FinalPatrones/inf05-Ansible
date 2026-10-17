@@ -1,0 +1,175 @@
+# Bases de datos del catálogo en contenedores: db01 PostgreSQL, db03 MongoDB,
+# db04 redis-cache y db05 redis-state, con sus volúmenes db08, db10 y db11.
+# Las contraseñas se generan una sola vez en la VPS ({{ datos_config_dir }}/datos.secretos)
+# y cada ms# recibe las suyas en {{ datos_config_dir }}/msNN.datos.env.
+
+- name: Instalar el cliente de PostgreSQL para Python (lo usa community.postgresql)
+  ansible.builtin.apt:
+    name: python3-psycopg2
+    state: present
+
+- name: Crear la carpeta del compose de las bases
+  ansible.builtin.file:
+    path: "{{ datos_dir }}"
+    state: directory
+    owner: "{{ usuario_servicio }}"
+    group: "{{ usuario_servicio }}"
+    mode: "0755"
+
+# --- Secretos -----------------------------------------------------------------
+
+- name: Revisar si ya existen las contraseñas
+  ansible.builtin.stat:
+    path: "{{ datos_config_dir }}/datos.secretos"
+  register: secretos_archivo
+
+- name: Leer las contraseñas existentes
+  ansible.builtin.slurp:
+    src: "{{ datos_config_dir }}/datos.secretos"
+  register: secretos_leidos
+  when: secretos_archivo.stat.exists
+  no_log: true
+
+- name: Cargar las contraseñas existentes
+  ansible.builtin.set_fact:
+    datos_secretos: >-
+      {{ dict((secretos_leidos.content | b64decode).splitlines()
+         | select('match', '^[A-Z0-9_]+=') | map('split', '=', 1)) }}
+  when: secretos_archivo.stat.exists
+  no_log: true
+
+- name: Generar las contraseñas que falten
+  ansible.builtin.set_fact:
+    datos_secretos: >-
+      {{ datos_secretos | default({}) | combine({item: (datos_secretos | default({}))[item]
+         | default(lookup('ansible.builtin.password', '/dev/null', length=40, chars=['ascii_letters', 'digits']), true)}) }}
+  loop: >-
+    {{ ['POSTGRES_SUPERUSER_PASSWORD', 'MONGO_ROOT_PASSWORD', 'REDIS_CACHE_PASSWORD', 'REDIS_STATE_PASSWORD']
+       + (postgres_bases | map(attribute='ms') | map('upper') | map('regex_replace', '^', 'PG_') | list)
+       + (mongo_usuarios | map(attribute='ms') | map('upper') | map('regex_replace', '^', 'MONGO_') | list) }}
+  no_log: true
+
+- name: Guardar las contraseñas
+  ansible.builtin.template:
+    src: secretos.env.j2
+    dest: "{{ datos_config_dir }}/datos.secretos"
+    owner: "{{ usuario_servicio }}"
+    group: "{{ usuario_servicio }}"
+    mode: "0600"
+  no_log: true
+
+- name: Escribir las variables de cada contenedor
+  ansible.builtin.copy:
+    dest: "{{ datos_config_dir }}/{{ item.archivo }}"
+    content: "{{ item.contenido }}"
+    owner: "{{ usuario_servicio }}"
+    group: "{{ usuario_servicio }}"
+    mode: "0600"
+  loop:
+    - archivo: db01.env
+      contenido: |
+        POSTGRES_USER=postgres
+        POSTGRES_PASSWORD={{ datos_secretos.POSTGRES_SUPERUSER_PASSWORD }}
+    - archivo: db03.env
+      contenido: |
+        MONGO_INITDB_ROOT_USERNAME=root
+        MONGO_INITDB_ROOT_PASSWORD={{ datos_secretos.MONGO_ROOT_PASSWORD }}
+    - archivo: db04.env
+      contenido: "REDISCLI_AUTH={{ datos_secretos.REDIS_CACHE_PASSWORD }}\n"
+    - archivo: db05.env
+      contenido: "REDISCLI_AUTH={{ datos_secretos.REDIS_STATE_PASSWORD }}\n"
+  loop_control:
+    label: "{{ item.archivo }}"
+  no_log: true
+
+- name: Escribir la conexión de cada microservicio
+  ansible.builtin.template:
+    src: ms.datos.env.j2
+    dest: "{{ datos_config_dir }}/{{ item }}.datos.env"
+    owner: "{{ usuario_servicio }}"
+    group: "{{ usuario_servicio }}"
+    mode: "0600"
+  loop: >-
+    {{ ((postgres_bases | map(attribute='ms') | list) + (mongo_usuarios | map(attribute='ms') | list)
+       + redis_cache_clientes + redis_state_clientes) | unique | sort }}
+  no_log: true
+
+# --- Contenedores -------------------------------------------------------------
+
+- name: Instalar el compose de las bases
+  ansible.builtin.template:
+    src: docker-compose.yml.j2
+    dest: "{{ datos_dir }}/docker-compose.yml"
+    owner: "{{ usuario_servicio }}"
+    group: "{{ usuario_servicio }}"
+    mode: "0644"
+    validate: docker compose -f %s config -q
+  register: compose_archivo
+
+- name: Levantar las bases y esperar a que estén sanas
+  community.docker.docker_compose_v2:
+    project_src: "{{ datos_dir }}"
+    state: present
+    pull: missing
+    wait: true
+    wait_timeout: 300
+  # En --check el compose y los .env todavía no existen en un servidor nuevo.
+  when: not (ansible_check_mode and compose_archivo is changed)
+
+- name: Revisar si las bases están corriendo
+  ansible.builtin.command:
+    cmd: docker inspect -f '{{ '{{' }}.State.Running{{ '}}' }}' acciones-ud-db01 acciones-ud-db03
+  register: bases_corriendo
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+# --- Usuarios y bases por servicio ---------------------------------------------
+
+- name: Crear bases y usuarios por servicio
+  when: bases_corriendo.rc == 0 and 'false' not in bases_corriendo.stdout
+  module_defaults:
+    group/community.postgresql.all:
+      login_host: 127.0.0.1
+      login_port: "{{ db01_puerto }}"
+      login_user: postgres
+      login_password: "{{ datos_secretos.POSTGRES_SUPERUSER_PASSWORD }}"
+  block:
+    - name: Crear el usuario de cada servicio en db01
+      community.postgresql.postgresql_user:
+        name: "{{ item.ms }}"
+        password: "{{ datos_secretos['PG_' ~ item.ms | upper] }}"
+        role_attr_flags: NOSUPERUSER,NOCREATEDB,NOCREATEROLE
+      loop: "{{ postgres_bases }}"
+      loop_control:
+        label: "{{ item.ms }}"
+      no_log: true
+
+    - name: Crear la base de cada servicio en db01
+      community.postgresql.postgresql_db:
+        name: "{{ item.base }}"
+        owner: "{{ item.ms }}"
+        encoding: UTF-8
+      loop: "{{ postgres_bases }}"
+      loop_control:
+        label: "{{ item.base }} ({{ item.ms }})"
+
+    - name: Impedir que otros servicios se conecten a cada base
+      community.postgresql.postgresql_privs:
+        login_db: "{{ item.base }}"
+        type: database
+        objs: "{{ item.base }}"
+        privs: CONNECT,TEMPORARY
+        roles: PUBLIC
+        state: absent
+      loop: "{{ postgres_bases }}"
+      loop_control:
+        label: "{{ item.base }}"
+
+    - name: Crear o actualizar los usuarios de db03
+      ansible.builtin.command:
+        argv: [docker, exec, -i, acciones-ud-db03, mongosh, --quiet, --norc]
+        stdin: "{{ lookup('ansible.builtin.template', 'mongo-usuarios.js.j2') }}"
+      register: mongo_resultado
+      changed_when: "'CREADO:' in mongo_resultado.stdout"
+      no_log: true

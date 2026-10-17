@@ -19,6 +19,7 @@ Deja la VPS en un estado conocido y repetible:
 | `docker` | `docker` | Repositorio oficial de Docker, Docker Engine y Compose, servicio activo y usuario `ubuntu` en el grupo `docker`. |
 | `nginx` | `nginx` | Nginx del host (inf01) y su server por defecto, con el `include` de las rutas de Acciones UD y la ruta `/api/` de HolaMundo. |
 | `acciones_ud` | `acciones_ud` | Carpetas del catálogo en `/srv/acciones-ud/{config,certs,logs,backups,despliegue}` con sus permisos. |
+| `bases_datos` | `bases_datos` | db01 PostgreSQL, db03 MongoDB, db04 redis-cache y db05 redis-state en contenedores, con una base y un usuario por servicio y sus contraseñas. |
 | `github_runner` | `runner` | Runner self-hosted de la organización: lo registra si no existe y lo mantiene activo. |
 | `seguridad` | `seguridad` | Firewall `ufw` (solo 22, 80 y 443), fail2ban para SSH, llaves SSH del equipo y acceso por contraseña. |
 
@@ -34,10 +35,27 @@ Deja la VPS en un estado conocido y repetible:
 
 | Repo | Responsabilidad |
 |---|---|
-| **inf05-Ansible** (este) | El **host**: paquetes, Docker, Nginx base, carpetas, runner, firewall. |
+| **inf05-Ansible** (este) | El **host**: paquetes, Docker, Nginx base, carpetas, runner, firewall, y las **bases de datos** (proyecto Compose `acciones-ud-datos`). |
 | **inf04-Despliegue** | Las **aplicaciones**: `docker-compose.yml`, rutas de Nginx (`snippets/acciones-ud.conf`, `conf.d/acciones-ud-zonas.conf`), secretos `config/msNN.env` y contenedores. |
 
 El rol `nginx` crea vacíos los archivos de rutas solo si inf04 aún no los instaló, para que `nginx -t` pase en un servidor nuevo; nunca los sobrescribe.
+
+### Bases de datos (rol `bases_datos`)
+
+Corren en un proyecto de Compose propio, `/srv/acciones-ud/datos/docker-compose.yml` (`acciones-ud-datos`), separado del de inf04 para que un despliegue de aplicaciones nunca recree una base.
+
+| ID | Contenedor | Imagen | Puerto en la VPS | Volumen | Configuración |
+|---|---|---|---|---|---|
+| db01 | `acciones-ud-db01` | `postgres:18-alpine` | `127.0.0.1:5432` | db08 `pg_primary_data` | Una base y un usuario por servicio (`bd_identidad`→`ms01`, …); `CONNECT` revocado a `PUBLIC`, así cada servicio solo entra a la suya. |
+| db03 | `acciones-ud-db03` | `mongo:8.0` | `127.0.0.1:27017` | db10 `mongo_data` | Usuario `root` y uno por servicio: `ms03` y `ms08` escriben en `mdb_mercado` y `mdb_notificaciones`; `ms07` y `ms10` solo leen `mdb_mercado`. |
+| db04 | `acciones-ud-db04` | `redis:8-alpine` | `127.0.0.1:6379` | — (volátil) | `allkeys-lru`, sin RDB ni AOF, con contraseña. |
+| db05 | `acciones-ud-db05` | `redis:8-alpine` | `127.0.0.1:6380` | db11 `redis_state_data` | `noeviction`, AOF `everysec`, con contraseña. |
+
+- **Red:** `acciones-ud-datos`. Desde un contenedor en esa red las bases se alcanzan como `db01:5432`, `db03:27017`, `db04:6379` y `db05:6379`.
+- **Contraseñas:** se generan una sola vez en la VPS y nunca están en el repo. La fuente de verdad es `/srv/acciones-ud/config/datos.secretos` (0600); de ahí salen `dbNN.env` para los contenedores y `msNN.datos.env` para cada servicio, con `DATABASE_URL`, `JDBC_DATABASE_URL`, `POSTGRES_*`, `MONGO_URL`, `REDIS_CACHE_URL` y `REDIS_STATE_URL` según lo que use.
+- **Agregar un servicio:** sumarlo a `postgres_bases`, `mongo_usuarios` o `redis_*_clientes` en [`roles/bases_datos/defaults/main.yml`](roles/bases_datos/defaults/main.yml) y aplicar; se crean su usuario, su base y su archivo de conexión.
+- **Rotar una contraseña:** borrar su línea en `datos.secretos` y aplicar. La del superusuario de PostgreSQL y la de `root` de MongoDB solo se fijan al crear el volumen; para cambiarlas hay que hacerlo también dentro de la base.
+- **Consultar desde un equipo:** túnel SSH, por ejemplo `ssh -L 5432:127.0.0.1:5432 ubuntu@51.161.102.40`.
 
 ### Workflow ([`.github/workflows/ansible.yml`](.github/workflows/ansible.yml))
 
@@ -86,6 +104,8 @@ Luego se hace push a `main` de `inf04-Despliegue` y de cada `msNN-*` para desple
 
 ## Recomendaciones pendientes
 
-1. Registrar las llaves SSH de los cuatro integrantes en `ssh_llaves_autorizadas` y luego desactivar el acceso por contraseña.
-2. Cambiar la contraseña actual del usuario `ubuntu`.
-3. Agregar el rol de certificados TLS (Let's Encrypt) cuando exista un dominio.
+1. **Conectar los ms# a las bases (inf04):** en `docker-compose.yml` declarar la red externa `acciones-ud-datos`, unirla a los servicios que usan bases y agregar `{ path: /srv/acciones-ud/config/msNN.datos.env, required: false }` a su `env_file`.
+2. Registrar las llaves SSH de los cuatro integrantes en `ssh_llaves_autorizadas` y luego desactivar el acceso por contraseña.
+3. Cambiar la contraseña actual del usuario `ubuntu`.
+4. Agregar el rol de certificados TLS (Let's Encrypt) cuando exista un dominio.
+5. Completar las bases: db02 (réplica por streaming), respaldos diarios de db01 y db03 hacia db16 y su copia fuera de la VPS.
