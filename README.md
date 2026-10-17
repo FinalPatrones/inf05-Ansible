@@ -47,7 +47,7 @@ Corren en un proyecto de Compose propio, `/srv/acciones-ud/datos/docker-compose.
 | ID | Contenedor | Imagen | Puerto en la VPS | Volumen | Configuración |
 |---|---|---|---|---|---|
 | db01 | `acciones-ud-db01` | `postgres:18-alpine` | `127.0.0.1:5432` | db08 `pg_primary_data` | Una base y un usuario por servicio (`bd_identidad`→`ms01`, …); `CONNECT` revocado a `PUBLIC`, así cada servicio solo entra a la suya. |
-| db03 | `acciones-ud-db03` | `mongo:8.0` | `127.0.0.1:27017` | db10 `mongo_data` | Usuario `root` y uno por servicio: `ms03` y `ms08` escriben en `mdb_mercado` y `mdb_notificaciones`; `ms07` y `ms10` solo leen `mdb_mercado`. |
+| db03 | `acciones-ud-db03` | `mongo:7.0` | `127.0.0.1:27017` | db10 `mongo_data` | Usuario `root` y uno por servicio: `ms03` y `ms08` escriben en `mdb_mercado` y `mdb_notificaciones`; `ms07` y `ms10` solo leen `mdb_mercado`. |
 | db04 | `acciones-ud-db04` | `redis:8-alpine` | `127.0.0.1:6379` | — (volátil) | `allkeys-lru`, sin RDB ni AOF, con contraseña. |
 | db05 | `acciones-ud-db05` | `redis:8-alpine` | `127.0.0.1:6380` | db11 `redis_state_data` | `noeviction`, AOF `everysec`, con contraseña. |
 

@@ -10,7 +10,10 @@ datos_red: acciones-ud-datos
 
 # Imágenes (versión mayor fija).
 db01_imagen: postgres:18-alpine
-db03_imagen: mongo:8.0
+# MongoDB 8.x se niega a arrancar en kernels 6.19–7.0.13 (SERVER-121912), y su
+# chequeo puede bloquear kernels de Ubuntu ya parcheados (SERVER-136848). Así pasa
+# en la VPS. 7.0 usa otro tcmalloc y no tiene el problema; subir a 8.x cuando se resuelva.
+db03_imagen: mongo:7.0
 redis_imagen: redis:8-alpine
 
 # Puertos publicados solo en 127.0.0.1 (túnel SSH y módulos de Ansible).
