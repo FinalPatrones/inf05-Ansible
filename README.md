@@ -52,9 +52,10 @@ Corren en un proyecto de Compose propio, `/srv/acciones-ud/datos/docker-compose.
 | db05 | `acciones-ud-db05` | `redis:8-alpine` | `127.0.0.1:6380` | db11 `redis_state_data` | `noeviction`, AOF `everysec`, con contraseña. |
 
 - **Red:** `acciones-ud-datos`. Desde un contenedor en esa red las bases se alcanzan como `db01:5432`, `db03:27017`, `db04:6379` y `db05:6379`.
-- **Contraseñas:** se generan una sola vez en la VPS y nunca están en el repo. La fuente de verdad es `/srv/acciones-ud/config/datos.secretos` (0600); de ahí salen `dbNN.env` para los contenedores y `msNN.datos.env` para cada servicio, con `DATABASE_URL`, `JDBC_DATABASE_URL`, `POSTGRES_*`, `MONGO_URL`, `REDIS_CACHE_URL` y `REDIS_STATE_URL` según lo que use.
-- **Agregar un servicio:** sumarlo a `postgres_bases`, `mongo_usuarios` o `redis_*_clientes` en [`roles/bases_datos/defaults/main.yml`](roles/bases_datos/defaults/main.yml) y aplicar; se crean su usuario, su base y su archivo de conexión.
-- **Rotar una contraseña:** borrar su línea en `datos.secretos` y aplicar. La del superusuario de PostgreSQL y la de `root` de MongoDB solo se fijan al crear el volumen; para cambiarlas hay que hacerlo también dentro de la base.
+- **Contraseñas:** nunca están en el repo. La fuente de verdad es **Infisical**, proyecto *DesarrolloAccionesUd*, entorno `prod`, carpeta `/bases-datos` (`POSTGRES_SUPERUSER_PASSWORD`, `MONGO_ROOT_PASSWORD`, `REDIS_CACHE_PASSWORD`, `REDIS_STATE_PASSWORD`, `PG_MSNN`, `MONGO_MSNN`). En cada ejecución el rol lee Infisical; si falta una clave la toma de la copia local `/srv/acciones-ud/config/datos.secretos` (0600) o la genera, y la sube a Infisical. De ahí salen `dbNN.env` para los contenedores y `msNN.datos.env` para cada servicio, con `DATABASE_URL`, `JDBC_DATABASE_URL`, `POSTGRES_*`, `MONGO_URL`, `REDIS_CACHE_URL` y `REDIS_STATE_URL` según lo que use.
+- **Acceso de Ansible a Infisical:** identidad de máquina con Universal Auth y permiso de lectura y creación en `prod` `/bases-datos`. Su `client-id` y `client-secret` van en los secretos `INFISICAL_CLIENT_ID` e `INFISICAL_CLIENT_SECRET` de GitHub (el workflow los pasa como variables de entorno); para ejecutar a mano, exportarlas antes de `ansible-playbook`. Sin ellas el rol se detiene.
+- **Agregar un servicio:** sumarlo a `postgres_bases`, `mongo_usuarios` o `redis_*_clientes` en [`roles/bases_datos/defaults/main.yml`](roles/bases_datos/defaults/main.yml) y aplicar; se crean su usuario, su base, su contraseña en Infisical y su archivo de conexión.
+- **Rotar una contraseña:** cambiar su valor en Infisical (solo letras y dígitos, porque va dentro de las URL) y aplicar. La del superusuario de PostgreSQL y la de `root` de MongoDB solo se fijan al crear el volumen; para cambiarlas hay que hacerlo también dentro de la base. Borrarla en Infisical no la regenera: se restaura desde la copia local.
 - **Consultar desde un equipo:** túnel SSH, por ejemplo `ssh -L 5432:127.0.0.1:5432 ubuntu@51.161.102.40`.
 
 ### Workflow ([`.github/workflows/ansible.yml`](.github/workflows/ansible.yml))
@@ -65,7 +66,7 @@ Corren en un proyecto de Compose propio, `/srv/acciones-ud/datos/docker-compose.
 | Push a `main` | **Aplica** los cambios. |
 | *Actions ▸ Ansible ▸ Run workflow* | Elegir modo (`prueba`/`aplicar`) y roles por etiqueta. |
 
-Corre en la propia VPS con `--connection=local` y `sudo`, así que no hay llaves SSH ni contraseñas en GitHub.
+Corre en la propia VPS con `--connection=local` y `sudo`, así que no hay llaves SSH ni contraseñas en GitHub; el único secreto en GitHub es la identidad de máquina de Infisical.
 
 ### Ejecución manual desde un equipo
 

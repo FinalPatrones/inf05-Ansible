@@ -49,6 +49,9 @@ jobs:
                 || (github.event_name == 'push' && github.ref == 'refs/heads/main')
                 && 'aplicar' || 'prueba' }}
           ETIQUETAS: ${{ inputs.etiquetas }}
+          # Identidad de máquina de Infisical (rol bases_datos).
+          INFISICAL_CLIENT_ID: ${{ secrets.INFISICAL_CLIENT_ID }}
+          INFISICAL_CLIENT_SECRET: ${{ secrets.INFISICAL_CLIENT_SECRET }}
         run: |
           args=(sitio.yml --connection=local --limit acciones-ud-vps --diff)
           [ "$MODO" = "aplicar" ] || args+=(--check)

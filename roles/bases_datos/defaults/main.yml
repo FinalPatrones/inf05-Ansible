@@ -8,6 +8,15 @@ datos_config_dir: "{{ acciones_ud_base }}/config"
 # Red que comparten las bases con los ms# (red "datos" del catálogo).
 datos_red: acciones-ud-datos
 
+# Infisical: fuente de verdad de las contraseñas (proyecto DesarrolloAccionesUd).
+infisical_dominio: https://app.infisical.com
+infisical_proyecto_id: fd44ab58-fecf-4aeb-b493-58f67917a14a
+infisical_entorno: prod
+infisical_ruta: /bases-datos
+# Identidad de máquina (Universal Auth); en el workflow llegan de los secretos de GitHub.
+infisical_client_id: "{{ lookup('ansible.builtin.env', 'INFISICAL_CLIENT_ID') }}"
+infisical_client_secret: "{{ lookup('ansible.builtin.env', 'INFISICAL_CLIENT_SECRET') }}"
+
 # Imágenes (versión mayor fija).
 db01_imagen: postgres:18-alpine
 # MongoDB 8.x se niega a arrancar en kernels 6.19–7.0.13 (SERVER-121912), y su

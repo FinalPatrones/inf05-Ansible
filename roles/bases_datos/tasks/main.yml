@@ -1,7 +1,8 @@
 # Bases de datos del catálogo en contenedores: db01 PostgreSQL, db03 MongoDB,
 # db04 redis-cache y db05 redis-state, con sus volúmenes db08, db10 y db11.
-# Las contraseñas se generan una sola vez en la VPS ({{ datos_config_dir }}/datos.secretos)
-# y cada ms# recibe las suyas en {{ datos_config_dir }}/msNN.datos.env.
+# Las contraseñas viven en Infisical ({{ infisical_entorno }}, {{ infisical_ruta }}); la VPS
+# guarda una copia en {{ datos_config_dir }}/datos.secretos y cada ms# recibe las
+# suyas en {{ datos_config_dir }}/msNN.datos.env.
 
 - name: Instalar el cliente de PostgreSQL para Python (lo usa community.postgresql)
   ansible.builtin.apt:
@@ -17,6 +18,42 @@
     mode: "0755"
 
 # --- Secretos -----------------------------------------------------------------
+# Precedencia: Infisical > copia local (migración) > generada. Lo que Infisical
+# no tenga se sube al final, así que la primera ejecución migra las contraseñas
+# que ya existían en la VPS sin cambiarlas.
+
+- name: Exigir la identidad de máquina de Infisical
+  ansible.builtin.assert:
+    that:
+      - infisical_client_id | length > 0
+      - infisical_client_secret | length > 0
+    fail_msg: >-
+      Faltan INFISICAL_CLIENT_ID e INFISICAL_CLIENT_SECRET: identidad de máquina
+      (Universal Auth) con acceso a {{ infisical_entorno }}{{ infisical_ruta }}.
+    quiet: true
+
+- name: Iniciar sesión en Infisical
+  ansible.builtin.uri:
+    url: "{{ infisical_dominio }}/api/v1/auth/universal-auth/login"
+    method: POST
+    body_format: json
+    body:
+      clientId: "{{ infisical_client_id }}"
+      clientSecret: "{{ infisical_client_secret }}"
+  register: infisical_sesion
+  check_mode: false
+  no_log: true
+
+- name: Leer las contraseñas de Infisical
+  ansible.builtin.uri:
+    url: >-
+      {{ infisical_dominio }}/api/v4/secrets?{{ {'projectId': infisical_proyecto_id,
+         'environment': infisical_entorno, 'secretPath': infisical_ruta} | urlencode }}
+    headers:
+      Authorization: "Bearer {{ infisical_sesion.json.accessToken }}"
+  register: infisical_leidos
+  check_mode: false
+  no_log: true
 
 - name: Revisar si ya existen las contraseñas
   ansible.builtin.stat:
@@ -38,6 +75,15 @@
   when: secretos_archivo.stat.exists
   no_log: true
 
+- name: Dar prioridad a las contraseñas de Infisical
+  ansible.builtin.set_fact:
+    datos_secretos_infisical: >-
+      {{ infisical_leidos.json.secrets | items2dict(key_name='secretKey', value_name='secretValue') }}
+    datos_secretos: >-
+      {{ datos_secretos | default({}) | combine(infisical_leidos.json.secrets
+         | items2dict(key_name='secretKey', value_name='secretValue')) }}
+  no_log: true
+
 - name: Generar las contraseñas que falten
   ansible.builtin.set_fact:
     datos_secretos: >-
@@ -47,6 +93,24 @@
     {{ ['POSTGRES_SUPERUSER_PASSWORD', 'MONGO_ROOT_PASSWORD', 'REDIS_CACHE_PASSWORD', 'REDIS_STATE_PASSWORD']
        + (postgres_bases | map(attribute='ms') | map('upper') | map('regex_replace', '^', 'PG_') | list)
        + (mongo_usuarios | map(attribute='ms') | map('upper') | map('regex_replace', '^', 'MONGO_') | list) }}
+  no_log: true
+
+- name: Subir a Infisical las contraseñas que no tenía
+  ansible.builtin.uri:
+    url: "{{ infisical_dominio }}/api/v4/secrets/batch"
+    method: POST
+    headers:
+      Authorization: "Bearer {{ infisical_sesion.json.accessToken }}"
+    body_format: json
+    body:
+      projectId: "{{ infisical_proyecto_id }}"
+      environment: "{{ infisical_entorno }}"
+      secretPath: "{{ infisical_ruta }}"
+      secrets: >-
+        {{ datos_secretos | dict2items(key_name='secretKey', value_name='secretValue')
+           | rejectattr('secretKey', 'in', datos_secretos_infisical.keys() | list) | list }}
+  when: datos_secretos.keys() | difference(datos_secretos_infisical.keys()) | length > 0
+  changed_when: true
   no_log: true
 
 - name: Guardar las contraseñas
@@ -95,6 +159,14 @@
   no_log: true
 
 # --- Contenedores -------------------------------------------------------------
+
+- name: Crear la red que comparten las bases con los ms#
+  ansible.builtin.shell:
+    cmd: >-
+      docker network inspect {{ datos_red }} >/dev/null 2>&1 ||
+      { docker network create {{ datos_red }} && echo CREADA; }
+  register: red_datos
+  changed_when: "'CREADA' in red_datos.stdout"
 
 - name: Instalar el compose de las bases
   ansible.builtin.template:

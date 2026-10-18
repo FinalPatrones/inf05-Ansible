@@ -97,9 +97,11 @@ services:
       timeout: 3s
       retries: 10
 
+# Externa: la crea este rol o scripts/instalar.sh de inf04, el que corra primero.
 networks:
   datos:
     name: {{ datos_red }}
+    external: true
 
 # db08, db10 y db11 del catálogo.
 volumes:
