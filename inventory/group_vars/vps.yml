@@ -8,6 +8,8 @@ swap_tamano_mb: 2048
 
 # nginx: conserva la ruta /api/ de HolaMundo (contenedor en 127.0.0.1:8000)
 nginx_holamundo_api: true
+# nginx: location / hacia el contenedor del frontend
+nginx_frontend_upstream: "http://127.0.0.1:8100"
 
 # seguridad
 firewall_puertos_tcp: [22, 80, 443]
