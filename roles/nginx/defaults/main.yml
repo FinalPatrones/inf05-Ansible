@@ -1,1 +1,3 @@
 nginx_holamundo_api: false
+# Contenedor del frontend (repo FrontEnd, servicio frontend de inf04); "" sirve /var/www/html.
+nginx_frontend_upstream: "http://127.0.0.1:8100"

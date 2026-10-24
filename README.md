@@ -17,7 +17,7 @@ Deja la VPS en un estado conocido y repetible:
 |---|---|---|
 | `base` | `base` | Paquetes base, actualizaciones de seguridad automáticas, zona horaria, swap (2 GB) y `vm.swappiness`. |
 | `docker` | `docker` | Repositorio oficial de Docker, Docker Engine y Compose, servicio activo y usuario `ubuntu` en el grupo `docker`. |
-| `nginx` | `nginx` | Nginx del host (inf01) y su server por defecto, con el `include` de las rutas de Acciones UD y la ruta `/api/` de HolaMundo. |
+| `nginx` | `nginx` | Nginx del host (inf01) y su server por defecto, con el `include` de las rutas de Acciones UD, `location /` hacia el frontend y la ruta `/api/` de HolaMundo. |
 | `acciones_ud` | `acciones_ud` | Carpetas del catálogo en `/srv/acciones-ud/{config,certs,logs,backups,despliegue}` con sus permisos. |
 | `bases_datos` | `bases_datos` | db01 PostgreSQL, db03 MongoDB, db04 redis-cache y db05 redis-state en contenedores, con una base y un usuario por servicio y sus contraseñas. |
 | `github_runner` | `runner` | Runner self-hosted de la organización: lo registra si no existe y lo mantiene activo. |
@@ -99,6 +99,7 @@ Luego se hace push a `main` de `inf04-Despliegue` y de cada `msNN-*` para desple
 | `zona_horaria` | `America/Bogota` | Zona horaria del host. |
 | `swap_tamano_mb` | `2048` | Tamaño del swap; `0` para no crearlo. |
 | `nginx_holamundo_api` | `true` | Conserva `location /api/` hacia HolaMundo. |
+| `nginx_frontend_upstream` | `http://127.0.0.1:8100` | `location /` hacia el contenedor del frontend (repo FrontEnd); `""` vuelve a servir `/var/www/html`. |
 | `firewall_puertos_tcp` | `[22, 80, 443]` | Únicos puertos abiertos. |
 | `ssh_llaves_autorizadas` | `[]` | Llaves públicas del equipo para el usuario `ubuntu`. |
 | `ssh_password_autenticacion` | `true` | Pasar a `false` **solo** cuando todos tengan llave registrada. |
