@@ -1,0 +1,6 @@
+# La configuración de inf02 va por bind mount y solo se lee al arrancar. Las
+# definiciones (usuarios, colas, Shovel) viven en el volumen y sobreviven al reinicio.
+- name: Reiniciar inf02
+  ansible.builtin.command:
+    cmd: docker restart acciones-ud-inf02
+  changed_when: true

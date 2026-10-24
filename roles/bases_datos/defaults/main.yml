@@ -63,3 +63,54 @@ mongo_usuarios:
 # Clientes de cada Redis (reciben la URL en su archivo de conexión).
 redis_cache_clientes: [ms02, ms03, ms06, ms07, ms13]
 redis_state_clientes: [ms01, ms02, ms07, ms13]
+
+# --- inf02 RabbitMQ -----------------------------------------------------------
+# Un nodo (riesgo aceptado en el catálogo), dos vhosts y Shovel de /critico a /soporte.
+inf02_imagen: rabbitmq:4-management-alpine
+inf02_puerto: 5672
+inf02_puerto_admin: 15672
+inf02_memoria: 384m
+# Por debajo de mem_limit: RabbitMQ bloquea a los publicadores antes de que Docker lo mate.
+inf02_memoria_alarma: 256MiB
+inf02_disco_minimo: 1GB
+
+# Límites por cola (política; el catálogo pide x-max-length). En /critico la cola
+# llena rechaza el mensaje y el publicador reintenta desde su outbox; en /soporte
+# descarta el más viejo hacia su DLQ para no frenar al Shovel ni a /critico.
+inf02_limite_critico: 10000
+inf02_limite_soporte: 20000
+inf02_limite_dlq: 10000
+inf02_limite_shovel: 50000
+
+# Quién publica en cada vhost. Los eventos de /critico se copian a /soporte (Shovel).
+inf02_publicadores:
+  critico: [ms01, ms02, ms04, ms05, ms06, ms09, ms11, ms12]
+  soporte: [ms01, ms03, ms07, ms09, ms12, ms14]
+
+# Colas de consumo (msNN.eventos) y los eventos que enlazan (catálogo, sección 7).
+# La clave de enrutamiento es el nombre del evento; "#" recibe todos.
+inf02_consumidores:
+  critico:
+    ms01: [UsuarioRestringido, RestriccionLevantada, SuscripcionActivada, SuscripcionCancelada, CuentaBrokerCreada]
+    ms04: [OrdenEjecutada, OrdenEjecucionParcial, OrdenRechazada, MercadoAbierto, MercadoCerrado,
+           HorarioMercadoCambiado, OrdenFirmada, UsuarioEstadoCambiado, UsuarioRestringido, RestriccionLevantada]
+    ms05: [OrdenLista, UsuarioRegistrado]
+    ms06: [OrdenEjecutada, OrdenEjecucionParcial, OrdenCancelada, OrdenRechazada]
+  soporte:
+    ms07: [SuscripcionActivada, SuscripcionCancelada]
+    ms08: ["#"]
+    ms09: ["#"]
+    ms10: [UsuarioRegistrado, PreferenciasActualizadas, OrdenEstadoCambiado, OrdenEjecutada, OrdenEjecucionParcial,
+           SaldoActualizado, PortafolioActualizado, ComisionLiquidada, SuscripcionActivada, SuscripcionCancelada, PagoFallido]
+    ms12: [OrdenCreada]
+    ms13: [OrdenEstadoCambiado, SaldoActualizado, AlertaDisparada, UsuarioEstadoCambiado]
+
+# Vhosts de cada servicio (los que publica o consume), calculado de las dos listas anteriores.
+inf02_vhosts_de: >-
+  {%- set r = {} -%}
+  {%- for vh in ['critico', 'soporte'] -%}
+  {%- for ms in inf02_publicadores[vh] + (inf02_consumidores[vh].keys() | list) -%}
+  {%- set _ = r.update({ms: (r[ms] | default([]) + [vh]) | unique}) -%}
+  {%- endfor -%}
+  {%- endfor -%}
+  {{ r }}

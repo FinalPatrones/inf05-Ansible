@@ -1,5 +1,6 @@
 # Bases de datos del catálogo en contenedores: db01 PostgreSQL, db03 MongoDB,
-# db04 redis-cache y db05 redis-state, con sus volúmenes db08, db10 y db11.
+# db04 redis-cache y db05 redis-state, con sus volúmenes db08, db10 y db11, y el
+# bus de eventos inf02 RabbitMQ con su volumen db14 (tareas en rabbitmq.yml).
 # Las contraseñas viven en Infisical ({{ infisical_entorno }}, {{ infisical_ruta }}); la VPS
 # guarda una copia en {{ datos_config_dir }}/datos.secretos y cada ms# recibe las
 # suyas en {{ datos_config_dir }}/msNN.datos.env.
@@ -90,9 +91,11 @@
       {{ datos_secretos | default({}) | combine({item: (datos_secretos | default({}))[item]
          | default(lookup('ansible.builtin.password', '/dev/null', length=40, chars=['ascii_letters', 'digits']), true)}) }}
   loop: >-
-    {{ ['POSTGRES_SUPERUSER_PASSWORD', 'MONGO_ROOT_PASSWORD', 'REDIS_CACHE_PASSWORD', 'REDIS_STATE_PASSWORD']
+    {{ ['POSTGRES_SUPERUSER_PASSWORD', 'MONGO_ROOT_PASSWORD', 'REDIS_CACHE_PASSWORD', 'REDIS_STATE_PASSWORD',
+        'RABBITMQ_ADMIN_PASSWORD', 'RABBITMQ_SHOVEL_PASSWORD']
        + (postgres_bases | map(attribute='ms') | map('upper') | map('regex_replace', '^', 'PG_') | list)
-       + (mongo_usuarios | map(attribute='ms') | map('upper') | map('regex_replace', '^', 'MONGO_') | list) }}
+       + (mongo_usuarios | map(attribute='ms') | map('upper') | map('regex_replace', '^', 'MONGO_') | list)
+       + (inf02_vhosts_de.keys() | map('upper') | map('regex_replace', '^', 'RABBIT_') | list) }}
   no_log: true
 
 - name: Subir a Infisical las contraseñas que no tenía
@@ -142,6 +145,11 @@
       contenido: "REDISCLI_AUTH={{ datos_secretos.REDIS_CACHE_PASSWORD }}\n"
     - archivo: db05.env
       contenido: "REDISCLI_AUTH={{ datos_secretos.REDIS_STATE_PASSWORD }}\n"
+    # Solo se usa al crear el volumen; luego el rol mantiene la contraseña por la API.
+    - archivo: inf02.env
+      contenido: |
+        RABBITMQ_DEFAULT_USER=admin
+        RABBITMQ_DEFAULT_PASS={{ datos_secretos.RABBITMQ_ADMIN_PASSWORD }}
   loop_control:
     label: "{{ item.archivo }}"
   no_log: true
@@ -155,7 +163,7 @@
     mode: "0600"
   loop: >-
     {{ ((postgres_bases | map(attribute='ms') | list) + (mongo_usuarios | map(attribute='ms') | list)
-       + redis_cache_clientes + redis_state_clientes) | unique | sort }}
+       + redis_cache_clientes + redis_state_clientes + (inf02_vhosts_de.keys() | list)) | unique | sort }}
   no_log: true
 
 # --- Contenedores -------------------------------------------------------------
@@ -167,6 +175,30 @@
       { docker network create {{ datos_red }} && echo CREADA; }
   register: red_datos
   changed_when: "'CREADA' in red_datos.stdout"
+
+- name: Crear la carpeta de configuración de inf02
+  ansible.builtin.file:
+    path: "{{ datos_dir }}/inf02"
+    state: directory
+    owner: "{{ usuario_servicio }}"
+    group: "{{ usuario_servicio }}"
+    mode: "0755"
+
+# Deben existir antes de levantar el contenedor: Docker crea una carpeta si el
+# archivo de un bind mount no existe.
+- name: Instalar la configuración y los plugins de inf02
+  ansible.builtin.copy:
+    dest: "{{ datos_dir }}/inf02/{{ item.destino }}"
+    content: "{{ lookup('ansible.builtin.template', item.origen) if item.plantilla else lookup('ansible.builtin.file', item.origen) }}"
+    owner: "{{ usuario_servicio }}"
+    group: "{{ usuario_servicio }}"
+    mode: "0644"
+  loop:
+    - { origen: rabbitmq.conf.j2, destino: rabbitmq.conf, plantilla: true }
+    - { origen: rabbitmq-plugins, destino: enabled_plugins, plantilla: false }
+  loop_control:
+    label: "{{ item.destino }}"
+  notify: Reiniciar inf02
 
 - name: Instalar el compose de las bases
   ansible.builtin.template:
@@ -245,3 +277,8 @@
       register: mongo_resultado
       changed_when: "'CREADO:' in mongo_resultado.stdout"
       no_log: true
+
+# --- inf02 RabbitMQ -------------------------------------------------------------
+
+- name: Configurar inf02
+  ansible.builtin.include_tasks: rabbitmq.yml

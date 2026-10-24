@@ -1,0 +1,66 @@
+{#- {{ ansible_managed }} — FinalPatrones/inf05-Ansible, rol bases_datos.
+    Topología de inf02 para POST /api/definitions. Importar solo crea o actualiza;
+    lo que se quite de aquí hay que borrarlo a mano en la consola de administración. -#}
+{%- set d = {'vhosts': [], 'permissions': [], 'exchanges': [], 'queues': [], 'bindings': [],
+             'policies': [], 'parameters': []} -%}
+{%- for vh in ['critico', 'soporte'] -%}
+{%-   set vhost = '/' ~ vh -%}
+{%-   set consumidores = inf02_consumidores[vh] -%}
+{%-   set _ = d.vhosts.append({'name': vhost}) -%}
+{%-   set _ = d.exchanges.append({'vhost': vhost, 'name': 'acciones.eventos', 'type': 'topic',
+                                  'durable': true, 'auto_delete': false, 'internal': false, 'arguments': {}}) -%}
+{%-   set _ = d.exchanges.append({'vhost': vhost, 'name': 'acciones.dlx', 'type': 'direct',
+                                  'durable': true, 'auto_delete': false, 'internal': false, 'arguments': {}}) -%}
+{#-   Una cola por consumidor, con su DLQ. -#}
+{%-   for ms, eventos in consumidores.items() -%}
+{%-     set cola = ms ~ '.eventos' -%}
+{%-     set _ = d.queues.append({'vhost': vhost, 'name': cola, 'durable': true, 'auto_delete': false,
+                                 'arguments': {'x-queue-type': 'classic', 'x-dead-letter-exchange': 'acciones.dlx',
+                                               'x-dead-letter-routing-key': cola}}) -%}
+{%-     set _ = d.queues.append({'vhost': vhost, 'name': cola ~ '.dlq', 'durable': true, 'auto_delete': false,
+                                 'arguments': {'x-queue-type': 'classic'}}) -%}
+{%-     set _ = d.bindings.append({'vhost': vhost, 'source': 'acciones.dlx', 'destination': cola ~ '.dlq',
+                                   'destination_type': 'queue', 'routing_key': cola, 'arguments': {}}) -%}
+{%-     for evento in eventos -%}
+{%-       set _ = d.bindings.append({'vhost': vhost, 'source': 'acciones.eventos', 'destination': cola,
+                                     'destination_type': 'queue', 'routing_key': evento, 'arguments': {}}) -%}
+{%-     endfor -%}
+{%-   endfor -%}
+{#-   Permisos: el publicador solo escribe en acciones.eventos; el consumidor además
+      lee y redeclara sus colas msNN.*. La topología no la crean los servicios. -#}
+{%-   for ms in (inf02_publicadores[vh] + (consumidores.keys() | list)) | unique | sort -%}
+{%-     set consume = ms in consumidores -%}
+{%-     set _ = d.permissions.append({'user': ms, 'vhost': vhost,
+              'configure': ('^' ~ ms ~ '\\.') if consume else '^$',
+              'write': ('^(acciones\\.eventos|' ~ ms ~ '\\..*)$') if consume else '^acciones\\.eventos$',
+              'read': ('^(acciones\\.eventos|' ~ ms ~ '\\..*)$') if consume else '^$'}) -%}
+{%-   endfor -%}
+{%-   set _ = d.policies.append({'vhost': vhost, 'name': 'limite-colas', 'pattern': '^ms[0-9]+\\.eventos$',
+                                 'apply-to': 'queues', 'priority': 0,
+                                 'definition': {'max-length': inf02_limite_critico if vh == 'critico' else inf02_limite_soporte,
+                                                'overflow': 'reject-publish' if vh == 'critico' else 'drop-head'}}) -%}
+{%-   set _ = d.policies.append({'vhost': vhost, 'name': 'limite-dlq', 'pattern': '\\.dlq$',
+                                 'apply-to': 'queues', 'priority': 0,
+                                 'definition': {'max-length': inf02_limite_dlq, 'overflow': 'drop-head'}}) -%}
+{%- endfor -%}
+{#- Shovel: todo lo que entra a /critico se copia a /soporte con su clave original.
+    Su cola descarta lo más viejo si /soporte no avanza, para nunca frenar a /critico. -#}
+{%- set uri = 'amqp://shovel:' ~ datos_secretos.RABBITMQ_SHOVEL_PASSWORD ~ '@localhost:5672/' -%}
+{%- set _ = d.queues.append({'vhost': '/critico', 'name': 'shovel.soporte', 'durable': true,
+                             'auto_delete': false, 'arguments': {}}) -%}
+{%- set _ = d.bindings.append({'vhost': '/critico', 'source': 'acciones.eventos', 'destination': 'shovel.soporte',
+                               'destination_type': 'queue', 'routing_key': '#', 'arguments': {}}) -%}
+{%- set _ = d.policies.append({'vhost': '/critico', 'name': 'limite-shovel', 'pattern': '^shovel\\.',
+                               'apply-to': 'queues', 'priority': 0,
+                               'definition': {'max-length': inf02_limite_shovel, 'overflow': 'drop-head'}}) -%}
+{%- set _ = d.permissions.append({'user': 'shovel', 'vhost': '/critico',
+                                  'configure': '^shovel\\.', 'write': '^shovel\\.', 'read': '^shovel\\.'}) -%}
+{%- set _ = d.permissions.append({'user': 'shovel', 'vhost': '/soporte',
+                                  'configure': '^$', 'write': '^acciones\\.eventos$', 'read': '^$'}) -%}
+{%- set _ = d.parameters.append({'vhost': '/critico', 'component': 'shovel', 'name': 'critico-a-soporte',
+      'value': {'src-protocol': 'amqp091', 'src-uri': uri ~ '%2Fcritico', 'src-queue': 'shovel.soporte',
+                'dest-protocol': 'amqp091', 'dest-uri': uri ~ '%2Fsoporte', 'dest-exchange': 'acciones.eventos',
+                'ack-mode': 'on-confirm', 'src-delete-after': 'never'}}) -%}
+{%- set _ = d.permissions.append({'user': 'admin', 'vhost': '/critico', 'configure': '.*', 'write': '.*', 'read': '.*'}) -%}
+{%- set _ = d.permissions.append({'user': 'admin', 'vhost': '/soporte', 'configure': '.*', 'write': '.*', 'read': '.*'}) -%}
+{{ d | to_nice_json }}

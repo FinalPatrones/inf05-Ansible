@@ -1,7 +1,7 @@
 # {{ ansible_managed }} — FinalPatrones/inf05-Ansible, rol bases_datos.
 #
 # Bases de datos de Acciones UD: db01 PostgreSQL, db03 MongoDB, db04 redis-cache
-# y db05 redis-state. Las contraseñas llegan por env_file desde
+# y db05 redis-state, más el bus de eventos inf02 RabbitMQ. Las contraseñas llegan por env_file desde
 # {{ datos_config_dir }}/dbNN.env (0600), nunca están en este archivo.
 # Los ms# las alcanzan por la red {{ datos_red }} con el nombre del servicio (db01, db03…).
 
@@ -97,13 +97,36 @@ services:
       timeout: 3s
       retries: 10
 
+  # inf02: bus de eventos, un nodo. hostname fijo: el nombre del nodo (rabbit@inf02)
+  # decide dónde guarda sus datos en el volumen.
+  inf02:
+    <<: *base
+    image: {{ inf02_imagen }}
+    container_name: acciones-ud-inf02
+    hostname: inf02
+    mem_limit: {{ inf02_memoria }}
+    env_file: [{{ datos_config_dir }}/inf02.env]
+    ports:
+      - "127.0.0.1:{{ inf02_puerto }}:5672"
+      - "127.0.0.1:{{ inf02_puerto_admin }}:15672"
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+      - {{ datos_dir }}/inf02/rabbitmq.conf:/etc/rabbitmq/conf.d/90-acciones-ud.conf:ro
+      - {{ datos_dir }}/inf02/enabled_plugins:/etc/rabbitmq/enabled_plugins:ro
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+      start_period: 30s
+
 # Externa: la crea este rol o scripts/instalar.sh de inf04, el que corra primero.
 networks:
   datos:
     name: {{ datos_red }}
     external: true
 
-# db08, db10 y db11 del catálogo.
+# db08, db10, db11 y db14 del catálogo.
 volumes:
   pg_primary_data:
     name: pg_primary_data
@@ -111,3 +134,5 @@ volumes:
     name: mongo_data
   redis_state_data:
     name: redis_state_data
+  rabbitmq_data:
+    name: rabbitmq_data
