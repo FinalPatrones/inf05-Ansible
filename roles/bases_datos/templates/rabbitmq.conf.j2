@@ -1,0 +1,12 @@
+# {{ ansible_managed }} — FinalPatrones/inf05-Ansible, rol bases_datos.
+# inf02 RabbitMQ. Usuarios, vhosts, colas y Shovel los declara el rol por la API
+# de administración (rabbitmq-definiciones.json.j2), no este archivo.
+
+vm_memory_high_watermark.absolute = {{ inf02_memoria_alarma }}
+disk_free_limit.absolute = {{ inf02_disco_minimo }}
+
+# Las colas que no declare el rol también nacen clásicas y durables.
+default_queue_type = classic
+
+# Sin usuario guest; el administrador se crea con RABBITMQ_DEFAULT_USER (inf02.env).
+loopback_users = none

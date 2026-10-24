@@ -1,0 +1,78 @@
+# inf02: usuarios, vhosts, exchanges, colas, DLQ, políticas y Shovel, por la API de
+# administración (127.0.0.1:{{ inf02_puerto_admin }}). PUT y POST /api/definitions son
+# idempotentes; lo que se quite de las variables no se borra solo.
+
+- name: Revisar si inf02 está corriendo
+  ansible.builtin.command:
+    cmd: docker inspect -f '{{ '{{' }}.State.Running{{ '}}' }}' acciones-ud-inf02
+  register: inf02_corriendo
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Configurar la topología de inf02
+  when: inf02_corriendo.rc == 0 and 'true' in inf02_corriendo.stdout
+  module_defaults:
+    ansible.builtin.uri:
+      url_username: admin
+      url_password: "{{ datos_secretos.RABBITMQ_ADMIN_PASSWORD }}"
+      force_basic_auth: true
+  block:
+    - name: Esperar la API de administración de inf02
+      ansible.builtin.uri:
+        url: "http://127.0.0.1:{{ inf02_puerto_admin }}/api/overview"
+      register: inf02_api
+      until: inf02_api.status == 200
+      retries: 30
+      delay: 3
+      check_mode: false
+      no_log: true
+
+    # La API no permite comparar la contraseña, así que se reescribe en cada
+    # ejecución (no corta conexiones) y no se reporta como cambio.
+    - name: Crear o actualizar los usuarios de inf02
+      ansible.builtin.uri:
+        url: "http://127.0.0.1:{{ inf02_puerto_admin }}/api/users/{{ item.usuario }}"
+        method: PUT
+        body_format: json
+        body:
+          password: "{{ item.clave }}"
+          tags: "{{ item.etiquetas }}"
+        status_code: [201, 204]
+      loop: >-
+        {{ [{'usuario': 'admin', 'clave': datos_secretos.RABBITMQ_ADMIN_PASSWORD, 'etiquetas': 'administrator'},
+            {'usuario': 'shovel', 'clave': datos_secretos.RABBITMQ_SHOVEL_PASSWORD, 'etiquetas': ''}]
+           + inf02_usuarios_ms }}
+      loop_control:
+        label: "{{ item.usuario }}"
+      vars:
+        inf02_usuarios_ms: >-
+          {%- set r = [] -%}
+          {%- for ms in inf02_vhosts_de.keys() | sort -%}
+          {%- set _ = r.append({'usuario': ms, 'clave': datos_secretos['RABBIT_' ~ ms | upper], 'etiquetas': ''}) -%}
+          {%- endfor -%}
+          {{ r }}
+      changed_when: false
+      no_log: true
+
+    - name: Cargar vhosts, permisos, exchanges, colas, políticas y Shovel
+      ansible.builtin.uri:
+        url: "http://127.0.0.1:{{ inf02_puerto_admin }}/api/definitions"
+        method: POST
+        body_format: json
+        body: "{{ lookup('ansible.builtin.template', 'rabbitmq-definiciones.json.j2') | from_json }}"
+        status_code: [201, 204]
+      changed_when: false
+      no_log: true
+
+    - name: Revisar el estado del Shovel
+      ansible.builtin.uri:
+        url: "http://127.0.0.1:{{ inf02_puerto_admin }}/api/shovels/%2Fcritico"
+      register: inf02_shovel
+      until: >-
+        inf02_shovel.json is defined and
+        inf02_shovel.json | selectattr('name', 'equalto', 'critico-a-soporte')
+        | selectattr('state', 'equalto', 'running') | list | length == 1
+      retries: 10
+      delay: 3
+      check_mode: false

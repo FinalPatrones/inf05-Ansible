@@ -19,7 +19,7 @@ Deja la VPS en un estado conocido y repetible:
 | `docker` | `docker` | Repositorio oficial de Docker, Docker Engine y Compose, servicio activo y usuario `ubuntu` en el grupo `docker`. |
 | `nginx` | `nginx` | Nginx del host (inf01) y su server por defecto, con el `include` de las rutas de Acciones UD, `location /` hacia el frontend y la ruta `/api/` de HolaMundo. |
 | `acciones_ud` | `acciones_ud` | Carpetas del catálogo en `/srv/acciones-ud/{config,certs,logs,backups,despliegue}` con sus permisos. |
-| `bases_datos` | `bases_datos` | db01 PostgreSQL, db03 MongoDB, db04 redis-cache y db05 redis-state en contenedores, con una base y un usuario por servicio y sus contraseñas. |
+| `bases_datos` | `bases_datos` | db01 PostgreSQL, db03 MongoDB, db04 redis-cache y db05 redis-state en contenedores, con una base y un usuario por servicio y sus contraseñas; y el bus de eventos inf02 RabbitMQ con su topología. |
 | `github_runner` | `runner` | Runner self-hosted de la organización: lo registra si no existe y lo mantiene activo. |
 | `seguridad` | `seguridad` | Firewall `ufw` (solo 22, 80 y 443), fail2ban para SSH, llaves SSH del equipo y acceso por contraseña. |
 
@@ -35,7 +35,7 @@ Deja la VPS en un estado conocido y repetible:
 
 | Repo | Responsabilidad |
 |---|---|
-| **inf05-Ansible** (este) | El **host**: paquetes, Docker, Nginx base, carpetas, runner, firewall, y las **bases de datos** (proyecto Compose `acciones-ud-datos`). |
+| **inf05-Ansible** (este) | El **host**: paquetes, Docker, Nginx base, carpetas, runner, firewall, las **bases de datos** y **RabbitMQ** (proyecto Compose `acciones-ud-datos`). |
 | **inf04-Despliegue** | Las **aplicaciones**: `docker-compose.yml`, rutas de Nginx (`snippets/acciones-ud.conf`, `conf.d/acciones-ud-zonas.conf`), secretos `config/msNN.env` y contenedores. |
 
 El rol `nginx` crea vacíos los archivos de rutas solo si inf04 aún no los instaló, para que `nginx -t` pase en un servidor nuevo; nunca los sobrescribe.
@@ -50,13 +50,33 @@ Corren en un proyecto de Compose propio, `/srv/acciones-ud/datos/docker-compose.
 | db03 | `acciones-ud-db03` | `mongo:7.0` | `127.0.0.1:27017` | db10 `mongo_data` | Usuario `root` y uno por servicio: `ms03` y `ms08` escriben en `mdb_mercado` y `mdb_notificaciones`; `ms07` y `ms10` solo leen `mdb_mercado`. |
 | db04 | `acciones-ud-db04` | `redis:8-alpine` | `127.0.0.1:6379` | — (volátil) | `allkeys-lru`, sin RDB ni AOF, con contraseña. |
 | db05 | `acciones-ud-db05` | `redis:8-alpine` | `127.0.0.1:6380` | db11 `redis_state_data` | `noeviction`, AOF `everysec`, con contraseña. |
+| inf02 | `acciones-ud-inf02` | `rabbitmq:4-management-alpine` | `127.0.0.1:5672` (AMQP) · `127.0.0.1:15672` (consola) | db14 `rabbitmq_data` | Un nodo con `hostname` fijo `inf02`; topología abajo. |
 
-- **Red:** `acciones-ud-datos`. Desde un contenedor en esa red las bases se alcanzan como `db01:5432`, `db03:27017`, `db04:6379` y `db05:6379`.
-- **Contraseñas:** nunca están en el repo. La fuente de verdad es **Infisical**, proyecto *DesarrolloAccionesUd*, entorno `prod`, carpeta `/bases-datos` (`POSTGRES_SUPERUSER_PASSWORD`, `MONGO_ROOT_PASSWORD`, `REDIS_CACHE_PASSWORD`, `REDIS_STATE_PASSWORD`, `PG_MSNN`, `MONGO_MSNN`). En cada ejecución el rol lee Infisical; si falta una clave la toma de la copia local `/srv/acciones-ud/config/datos.secretos` (0600) o la genera, y la sube a Infisical. De ahí salen `dbNN.env` para los contenedores y `msNN.datos.env` para cada servicio, con `DATABASE_URL`, `JDBC_DATABASE_URL`, `POSTGRES_*`, `MONGO_URL`, `REDIS_CACHE_URL` y `REDIS_STATE_URL` según lo que use.
+- **Red:** `acciones-ud-datos`. Desde un contenedor en esa red las bases se alcanzan como `db01:5432`, `db03:27017`, `db04:6379` y `db05:6379`, y RabbitMQ como `inf02:5672`.
+- **Contraseñas:** nunca están en el repo. La fuente de verdad es **Infisical**, proyecto *DesarrolloAccionesUd*, entorno `prod`, carpeta `/bases-datos` (`POSTGRES_SUPERUSER_PASSWORD`, `MONGO_ROOT_PASSWORD`, `REDIS_CACHE_PASSWORD`, `REDIS_STATE_PASSWORD`, `RABBITMQ_ADMIN_PASSWORD`, `RABBITMQ_SHOVEL_PASSWORD`, `PG_MSNN`, `MONGO_MSNN`, `RABBIT_MSNN`). En cada ejecución el rol lee Infisical; si falta una clave la toma de la copia local `/srv/acciones-ud/config/datos.secretos` (0600) o la genera, y la sube a Infisical. De ahí salen `dbNN.env` para los contenedores y `msNN.datos.env` para cada servicio, con `DATABASE_URL`, `JDBC_DATABASE_URL`, `POSTGRES_*`, `MONGO_URL`, `REDIS_CACHE_URL`, `REDIS_STATE_URL`, `RABBITMQ_*` y `RABBITMQ_URL_CRITICO` / `RABBITMQ_URL_SOPORTE` según lo que use.
 - **Acceso de Ansible a Infisical:** identidad de máquina con Universal Auth y permiso de lectura y creación en `prod` `/bases-datos`. Su `client-id` y `client-secret` van en los secretos `INFISICAL_CLIENT_ID` e `INFISICAL_CLIENT_SECRET` de GitHub (el workflow los pasa como variables de entorno); para ejecutar a mano, exportarlas antes de `ansible-playbook`. Sin ellas el rol se detiene.
 - **Agregar un servicio:** sumarlo a `postgres_bases`, `mongo_usuarios` o `redis_*_clientes` en [`roles/bases_datos/defaults/main.yml`](roles/bases_datos/defaults/main.yml) y aplicar; se crean su usuario, su base, su contraseña en Infisical y su archivo de conexión.
-- **Rotar una contraseña:** cambiar su valor en Infisical (solo letras y dígitos, porque va dentro de las URL) y aplicar. La del superusuario de PostgreSQL y la de `root` de MongoDB solo se fijan al crear el volumen; para cambiarlas hay que hacerlo también dentro de la base. Borrarla en Infisical no la regenera: se restaura desde la copia local.
-- **Consultar desde un equipo:** túnel SSH, por ejemplo `ssh -L 5432:127.0.0.1:5432 ubuntu@51.161.102.40`.
+- **Rotar una contraseña:** cambiar su valor en Infisical (solo letras y dígitos, porque va dentro de las URL) y aplicar. La del superusuario de PostgreSQL, la de `root` de MongoDB y la de `admin` de RabbitMQ solo se fijan al crear el volumen; para cambiarlas hay que hacerlo también dentro de la base. Borrarla en Infisical no la regenera: se restaura desde la copia local.
+- **Consultar desde un equipo:** túnel SSH, por ejemplo `ssh -L 5432:127.0.0.1:5432 ubuntu@51.161.102.40`. La consola de RabbitMQ: `ssh -L 15672:127.0.0.1:15672 ubuntu@51.161.102.40` y abrir `http://localhost:15672` con el usuario `admin`.
+
+### Bus de eventos inf02 (RabbitMQ)
+
+El rol declara toda la topología por la API de administración, a partir de `inf02_publicadores` e `inf02_consumidores` en [`roles/bases_datos/defaults/main.yml`](roles/bases_datos/defaults/main.yml), que siguen el catálogo de eventos (sección 7). Los servicios **no crean** exchanges ni colas: las usan (o las declaran en modo pasivo, o con los mismos argumentos).
+
+| Elemento | `/critico` | `/soporte` |
+|---|---|---|
+| Exchanges | `acciones.eventos` (topic) · `acciones.dlx` (direct) | igual |
+| Clave de enrutamiento | El nombre del evento: `OrdenEjecutada`, `MercadoAbierto`… | igual |
+| Colas | `msNN.eventos` de ms01, ms04, ms05, ms06 | `msNN.eventos` de ms07, ms08, ms09, ms10, ms12, ms13 |
+| DLQ | `msNN.eventos.dlq` por cola (rechazo sin reencolar o desborde) | igual |
+| Límite (política `limite-colas`) | 10 000 mensajes, `reject-publish`: el publicador recibe *nack* y reintenta desde su outbox | 20 000 mensajes, `drop-head`: el más viejo va a la DLQ |
+| Shovel | `critico-a-soporte`: la cola `shovel.soporte` (enlazada con `#`, 50 000 mensajes, `drop-head`) se copia a `acciones.eventos` de `/soporte` con su clave original y `ack-mode: on-confirm` | recibe todo lo de `/critico` |
+
+- **Usuarios:** `admin` (consola), `shovel` y uno por servicio (`msNN`). El publicador solo puede escribir en `acciones.eventos`; el consumidor además lee y redeclara sus colas `msNN.*`. Nadie más entra a un vhost que no usa (ms03, por ejemplo, no tiene acceso a `/critico`).
+- **Colas clásicas durables** (un nodo); al pasar a clúster de 3 nodos, como prevé el catálogo, migrar a *quorum queues*.
+- **Publisher confirms:** los publicadores deben activarlos (`confirm_delivery`, `publisher-confirm-type: correlated`…) para que el outbox solo marque como enviado lo que el broker aceptó.
+- **Agregar un evento o un consumidor:** editar las dos listas y aplicar. La importación solo crea o actualiza; un enlace o una cola que se quite de las listas se borra a mano en la consola.
+- **Memoria:** contenedor de 384 MB con alarma de memoria en 256 MiB, para que RabbitMQ frene a los publicadores antes de que Docker lo mate.
 
 ### Workflow ([`.github/workflows/ansible.yml`](.github/workflows/ansible.yml))
 
@@ -111,3 +131,4 @@ Luego se hace push a `main` de `inf04-Despliegue` y de cada `msNN-*` para desple
 3. Cambiar la contraseña actual del usuario `ubuntu`.
 4. Agregar el rol de certificados TLS (Let's Encrypt) cuando exista un dominio.
 5. Completar las bases: db02 (réplica por streaming), respaldos diarios de db01 y db03 hacia db16 y su copia fuera de la VPS.
+6. inf02 está en la red `acciones-ud-datos`, no en `backend` como dice el catálogo, para que los ms# lo alcancen por la misma red que las bases; actualizar el catálogo o separarlo cuando exista la red `backend` compartida.
