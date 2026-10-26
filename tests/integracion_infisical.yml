@@ -1,0 +1,47 @@
+---
+# Prueba de integración contra Infisical real (solo lectura) escribiendo en una
+# carpeta temporal, sin recrear contenedores. Requiere INFISICAL_TOKEN
+# (`infisical user get token --plain`) o la identidad de máquina. `make integracion`.
+- name: Integración de secretos_servicios con Infisical
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  # ansible.cfg activa become; las pruebas corren como el usuario actual.
+  become: false
+  # localhost no está en el grupo vps: se cargan sus variables (proyecto, entorno de Infisical).
+  vars_files:
+    - ../inventory/group_vars/vps.yml
+  vars:
+    prueba_dir: "{{ lookup('ansible.builtin.env', 'PRUEBA_DIR') | default('/tmp/inf05-integracion', true) }}"
+    secretos_config_dir: "{{ prueba_dir }}/config"
+    secretos_recrear: false
+  tasks:
+    - name: Ejecutar el rol completo
+      ansible.builtin.include_role:
+        name: secretos_servicios
+      vars:
+        # vars_files (group_vars de la VPS) tiene prioridad sobre vars del play.
+        usuario_servicio: "{{ lookup('ansible.builtin.env', 'USER') }}"
+
+    # Solo se conservan los nombres de las variables, nunca los valores.
+    - name: Extraer los nombres de las variables de cada archivo
+      ansible.builtin.set_fact:
+        prueba_claves: >-
+          {{ prueba_claves | default({}) | combine({item: (lookup('ansible.builtin.file', secretos_config_dir ~ '/' ~ item ~ '.env')).splitlines()
+             | reject('match', '^(#|$)') | map('regex_replace', '=.*$', '') | sort}) }}
+      loop: [ms01, ms03, ms05, ms08, ms11]
+
+    - name: Mostrar las variables de cada servicio (sin valores)
+      ansible.builtin.debug:
+        var: prueba_claves
+
+    - name: Verificar contra lo cargado en Infisical
+      ansible.builtin.assert:
+        that:
+          - prueba_claves | dict2items | map(attribute='value') | map('select', 'equalto', 'SECRET_APP') | map('list') | map('length') | unique == [1]
+          - "'MS01_MFA_PIMIENTA' in prueba_claves.ms01"
+          - prueba_claves.ms03 == ['SECRET_APP']
+          - prueba_claves.ms05 | intersect(['ALPACA_BASE_URL', 'ALPACA_CLIENT_ID', 'ALPACA_CLIENT_SECRET', 'DJANGO_SECRET_KEY']) | length == 4
+          - prueba_claves.ms08 | intersect(['TWILIO_ACCOUNT_SID', 'TWILIO_AUTH_TOKEN']) | length == 2
+          - "'SECRET_KEY_BASE' in prueba_claves.ms11"
+        quiet: true

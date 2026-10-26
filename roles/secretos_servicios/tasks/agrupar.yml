@@ -1,0 +1,30 @@
+---
+# Recibe secretos_leidos (resultados de la lectura: /compartidos primero y luego
+# /msNN) y arma secretos_por_servicio. Separado para probarlo sin Infisical.
+
+- name: Exigir el secreto compartido de la aplicación
+  ansible.builtin.assert:
+    that:
+      - secretos_leidos.results[0].status == 200
+      - "'SECRET_APP' in (secretos_leidos.results[0].json.secrets | map(attribute='secretKey'))"
+    fail_msg: "Falta SECRET_APP en {{ infisical_entorno }} {{ secretos_ruta_compartidos }}."
+    quiet: true
+
+- name: Agrupar los secretos por servicio
+  ansible.builtin.set_fact:
+    secretos_por_servicio: >-
+      {%- set compartidos = secretos_leidos.results[0].json.secrets
+            | items2dict(key_name='secretKey', value_name='secretValue') -%}
+      {%- set r = {} -%}
+      {%- for resultado in secretos_leidos.results[1:] -%}
+      {%-   set ms = resultado.item | regex_replace('^/', '') -%}
+      {%-   set propios = (resultado.json.secrets | default([]))
+              | items2dict(key_name='secretKey', value_name='secretValue') if resultado.status == 200 else {} -%}
+      {%-   set alias = {} -%}
+      {%-   for nombre, origen in (secretos_alias[ms] | default({})).items() -%}
+      {%-     set _ = alias.update({nombre: compartidos[origen]}) -%}
+      {%-   endfor -%}
+      {%-   set _ = r.update({ms: compartidos | combine(alias, propios)}) -%}
+      {%- endfor -%}
+      {{ r }}
+  no_log: true

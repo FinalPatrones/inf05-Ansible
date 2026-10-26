@@ -1,0 +1,33 @@
+---
+usuario_servicio: ubuntu
+acciones_ud_base: /srv/acciones-ud
+
+# Destino de los secretos de cada servicio y compose de inf04 que los usa.
+secretos_config_dir: "{{ acciones_ud_base }}/config"
+secretos_compose: "{{ acciones_ud_base }}/despliegue/docker-compose.yml"
+
+# Servicios que reciben /srv/acciones-ud/config/msNN.env.
+secretos_servicios: [ms01, ms02, ms03, ms04, ms05, ms06, ms07, ms08, ms09, ms10, ms11, ms12, ms13, ms14]
+
+# Carpeta de Infisical con los secretos que reciben todos los servicios
+# (SECRET_APP); cada servicio lee además la carpeta /msNN, si existe.
+secretos_ruta_compartidos: /compartidos
+
+# Nombres con que cada framework espera el secreto de la aplicación. Cada
+# servicio recibe SECRET_APP y, además, estas copias con su nombre propio.
+# Un valor en /msNN de Infisical tiene prioridad sobre la copia.
+secretos_alias:
+  ms01: { MS01_MFA_PIMIENTA: SECRET_APP }
+  ms02: { DJANGO_SECRET_KEY: SECRET_APP }
+  ms05: { DJANGO_SECRET_KEY: SECRET_APP }
+  ms09: { DJANGO_SECRET_KEY: SECRET_APP }
+  ms10: { DJANGO_SECRET_KEY: SECRET_APP }
+  ms11: { SECRET_KEY_BASE: SECRET_APP }
+  ms12: { DJANGO_SECRET_KEY: SECRET_APP }
+
+# Token de Infisical ya emitido (por ejemplo, `infisical user get token`) para
+# ejecutar a mano sin la identidad de máquina. Vacío: Universal Auth.
+infisical_token: "{{ lookup('ansible.builtin.env', 'INFISICAL_TOKEN') }}"
+
+# Recrear el contenedor del servicio cuando cambia su archivo de secretos.
+secretos_recrear: true
