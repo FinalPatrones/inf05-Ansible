@@ -1,7 +1,8 @@
 # inf05 — Configuración del host de Acciones UD.
 # Deja la VPS en el estado base que necesitan inf04 (compose) e inf01 (Nginx).
 # Las aplicaciones y las rutas de Nginx las despliega inf04-Despliegue, no este playbook;
-# las bases de datos (db01, db03, db04, db05) sí las administra este playbook.
+# las bases de datos (db01, db03, db04, db05) y los secretos de cada ms# (msNN.env,
+# desde Infisical) sí los administra este playbook.
 - name: Configurar la VPS de Acciones UD
   hosts: vps
   become: true
@@ -16,6 +17,8 @@
       tags: [acciones_ud]
     - role: bases_datos
       tags: [bases_datos]
+    - role: secretos_servicios
+      tags: [secretos]
     - role: github_runner
       tags: [runner]
     - role: seguridad

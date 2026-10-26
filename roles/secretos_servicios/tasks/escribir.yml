@@ -1,0 +1,72 @@
+---
+# Recibe secretos_por_servicio ({msNN: {CLAVE: valor}}). Separado de main.yml
+# para probarlo sin Infisical (tests/secretos_servicios.yml).
+
+# env_file de Compose: entre comillas simples el valor es literal (sin
+# interpolación de $), pero no admite comillas simples ni saltos de línea. Un
+# PEM se guarda en Infisical con los saltos escapados (\n).
+- name: Validar que los valores caben en un env_file
+  ansible.builtin.assert:
+    that:
+      - "\"'\" not in item.value | string"
+      - "'\n' not in item.value | string"
+    fail_msg: "{{ item.key }} contiene comillas simples o saltos de línea."
+    quiet: true
+  loop: >-
+    {{ secretos_por_servicio | dict2items | map(attribute='value')
+       | map('dict2items') | flatten }}
+  loop_control:
+    label: "{{ item.key }}"
+
+- name: Crear la carpeta de configuración
+  ansible.builtin.file:
+    path: "{{ secretos_config_dir }}"
+    state: directory
+    owner: "{{ usuario_servicio }}"
+    group: "{{ usuario_servicio }}"
+    mode: "0700"
+
+- name: Escribir los secretos de cada servicio
+  ansible.builtin.template:
+    src: ms.env.j2
+    dest: "{{ secretos_config_dir }}/{{ item.key }}.env"
+    owner: "{{ usuario_servicio }}"
+    group: "{{ usuario_servicio }}"
+    mode: "0600"
+  loop: "{{ secretos_por_servicio | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+  register: secretos_archivos
+  no_log: true
+
+- name: Revisar si existe el compose de las aplicaciones
+  ansible.builtin.stat:
+    path: "{{ secretos_compose }}"
+  register: secretos_compose_archivo
+
+# Solo los servicios con archivo nuevo o distinto y con imagen ya construida
+# (las imágenes las construye el CD de cada repo).
+- name: Revisar qué servicios tienen imagen
+  ansible.builtin.command:
+    cmd: docker image inspect acciones-ud/{{ item.item.key }}:latest
+  loop: "{{ secretos_archivos.results | selectattr('changed') | list }}"
+  loop_control:
+    label: "{{ item.item.key }}"
+  register: secretos_imagenes
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when: secretos_recrear and secretos_compose_archivo.stat.exists
+
+- name: Recrear los servicios con secretos nuevos
+  community.docker.docker_compose_v2:
+    project_src: "{{ secretos_compose | dirname }}"
+    files: ["{{ secretos_compose | basename }}"]
+    services: "{{ secretos_imagenes.results | default([]) | selectattr('rc', 'defined')
+                  | selectattr('rc', 'equalto', 0) | map(attribute='item.item.key') | list }}"
+    dependencies: false
+    state: present
+    recreate: always
+  when: >-
+    secretos_recrear and secretos_compose_archivo.stat.exists and
+    (secretos_imagenes.results | default([]) | selectattr('rc', 'defined') | selectattr('rc', 'equalto', 0) | list | length > 0)

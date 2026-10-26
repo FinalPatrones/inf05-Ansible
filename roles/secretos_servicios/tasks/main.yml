@@ -1,0 +1,54 @@
+---
+# Secretos de aplicación de cada ms# desde Infisical ({{ infisical_entorno }}):
+# /compartidos para todos (SECRET_APP) y /msNN para cada uno. Se escriben en
+# {{ secretos_config_dir }}/msNN.env, que inf04 carga con env_file. Infisical es
+# la fuente de verdad: el archivo se regenera completo en cada ejecución.
+
+- name: Exigir credenciales de Infisical
+  ansible.builtin.assert:
+    that: >-
+      infisical_token | length > 0 or
+      (infisical_client_id | length > 0 and infisical_client_secret | length > 0)
+    fail_msg: >-
+      Faltan INFISICAL_CLIENT_ID e INFISICAL_CLIENT_SECRET (identidad de máquina) o
+      INFISICAL_TOKEN, con lectura en {{ infisical_entorno }} {{ secretos_ruta_compartidos }} y /msNN.
+    quiet: true
+
+- name: Iniciar sesión en Infisical
+  ansible.builtin.uri:
+    url: "{{ infisical_dominio }}/api/v1/auth/universal-auth/login"
+    method: POST
+    body_format: json
+    body:
+      clientId: "{{ infisical_client_id }}"
+      clientSecret: "{{ infisical_client_secret }}"
+  register: secretos_sesion
+  when: infisical_token | length == 0
+  check_mode: false
+  no_log: true
+
+- name: Definir el token de Infisical
+  ansible.builtin.set_fact:
+    secretos_token: >-
+      {{ infisical_token if infisical_token | length > 0 else secretos_sesion.json.accessToken }}
+  no_log: true
+
+# Una carpeta que no existe responde 404: el servicio solo recibe los compartidos.
+- name: Leer los secretos de Infisical
+  ansible.builtin.uri:
+    url: >-
+      {{ infisical_dominio }}/api/v4/secrets?{{ {'projectId': infisical_proyecto_id,
+         'environment': infisical_entorno, 'secretPath': item} | urlencode }}
+    headers:
+      Authorization: "Bearer {{ secretos_token }}"
+    status_code: [200, 404]
+  loop: "{{ [secretos_ruta_compartidos] + (secretos_servicios | map('regex_replace', '^', '/') | list) }}"
+  register: secretos_leidos
+  check_mode: false
+  no_log: true
+
+- name: Agrupar los secretos por servicio
+  ansible.builtin.include_tasks: agrupar.yml
+
+- name: Escribir los secretos y recrear los servicios afectados
+  ansible.builtin.include_tasks: escribir.yml

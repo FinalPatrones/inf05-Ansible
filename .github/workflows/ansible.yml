@@ -18,7 +18,7 @@ on:
         options: [prueba, aplicar]
         default: prueba
       etiquetas:
-        description: "Roles a ejecutar (base,docker,nginx,acciones_ud,bases_datos,runner,seguridad); vacío = todos"
+        description: "Roles a ejecutar (base,docker,nginx,acciones_ud,bases_datos,secretos,runner,seguridad); vacío = todos"
         required: false
         default: ""
 
@@ -49,7 +49,7 @@ jobs:
                 || (github.event_name == 'push' && github.ref == 'refs/heads/main')
                 && 'aplicar' || 'prueba' }}
           ETIQUETAS: ${{ inputs.etiquetas }}
-          # Identidad de máquina de Infisical (rol bases_datos).
+          # Identidad de máquina de Infisical (roles bases_datos y secretos_servicios).
           INFISICAL_CLIENT_ID: ${{ secrets.INFISICAL_CLIENT_ID }}
           INFISICAL_CLIENT_SECRET: ${{ secrets.INFISICAL_CLIENT_SECRET }}
         run: |

@@ -1,0 +1,27 @@
+# Calidad en cada PR hacia main, en los servidores de GitHub (no en la VPS):
+# sintaxis, yamllint, ansible-lint y pruebas unitarias. Lo mismo que `make calidad`.
+name: Calidad
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  calidad:
+    name: Linters y pruebas
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+
+      - name: Instalar Ansible y linters
+        run: |
+          pip install ansible-core ansible-lint yamllint
+          make dependencias
+
+      - name: Calidad
+        run: make calidad

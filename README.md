@@ -7,7 +7,7 @@ Configuración del servidor de **Acciones UD** como código, con Ansible.
 | ID | inf05 (gestión de configuración del host); componente nuevo, no estaba en el catálogo v1.0 |
 | Servidor | VPS Ubuntu 26.04, `51.161.102.40` (inventario `acciones-ud-vps`) |
 | Ejecución | GitHub Actions en el runner self-hosted de la organización (etiqueta `acciones-ud`) |
-| Validación | `ansible-lint` perfil *production* |
+| Validación | `make calidad`: sintaxis, `yamllint`, `ansible-lint` (perfil *production*) y pruebas; corre también en GitHub Actions en cada PR hacia `main` |
 
 ## Qué hace
 
@@ -20,6 +20,7 @@ Deja la VPS en un estado conocido y repetible:
 | `nginx` | `nginx` | Nginx del host (inf01) y su server por defecto, con el `include` de las rutas de Acciones UD, `location /` hacia el frontend y la ruta `/api/` de HolaMundo. |
 | `acciones_ud` | `acciones_ud` | Carpetas del catálogo en `/srv/acciones-ud/{config,certs,logs,backups,despliegue}` con sus permisos. |
 | `bases_datos` | `bases_datos` | db01 PostgreSQL, db03 MongoDB, db04 redis-cache y db05 redis-state en contenedores, con una base y un usuario por servicio y sus contraseñas; y el bus de eventos inf02 RabbitMQ con su topología. |
+| `secretos_servicios` | `secretos` | `/srv/acciones-ud/config/msNN.env` de cada servicio desde Infisical (`SECRET_APP` compartido + carpeta `/msNN`), y recrea los contenedores cuyos secretos cambiaron. |
 | `github_runner` | `runner` | Runner self-hosted de la organización: lo registra si no existe y lo mantiene activo. |
 | `seguridad` | `seguridad` | Firewall `ufw` (solo 22, 80 y 443), fail2ban para SSH, llaves SSH del equipo y acceso por contraseña. |
 
@@ -36,7 +37,7 @@ Deja la VPS en un estado conocido y repetible:
 | Repo | Responsabilidad |
 |---|---|
 | **inf05-Ansible** (este) | El **host**: paquetes, Docker, Nginx base, carpetas, runner, firewall, las **bases de datos** y **RabbitMQ** (proyecto Compose `acciones-ud-datos`). |
-| **inf04-Despliegue** | Las **aplicaciones**: `docker-compose.yml`, rutas de Nginx (`snippets/acciones-ud.conf`, `conf.d/acciones-ud-zonas.conf`), secretos `config/msNN.env` y contenedores. |
+| **inf04-Despliegue** | Las **aplicaciones**: `docker-compose.yml`, rutas de Nginx (`snippets/acciones-ud.conf`, `conf.d/acciones-ud-zonas.conf`) y contenedores. Los secretos `config/msNN.env` los escribe ahora el rol `secretos_servicios` de este repo. |
 
 El rol `nginx` crea vacíos los archivos de rutas solo si inf04 aún no los instaló, para que `nginx -t` pase en un servidor nuevo; nunca los sobrescribe.
 
@@ -58,6 +59,37 @@ Corren en un proyecto de Compose propio, `/srv/acciones-ud/datos/docker-compose.
 - **Agregar un servicio:** sumarlo a `postgres_bases`, `mongo_usuarios` o `redis_*_clientes` en [`roles/bases_datos/defaults/main.yml`](roles/bases_datos/defaults/main.yml) y aplicar; se crean su usuario, su base, su contraseña en Infisical y su archivo de conexión.
 - **Rotar una contraseña:** cambiar su valor en Infisical (solo letras y dígitos, porque va dentro de las URL) y aplicar. La del superusuario de PostgreSQL, la de `root` de MongoDB y la de `admin` de RabbitMQ solo se fijan al crear el volumen; para cambiarlas hay que hacerlo también dentro de la base. Borrarla en Infisical no la regenera: se restaura desde la copia local.
 - **Consultar desde un equipo:** túnel SSH, por ejemplo `ssh -L 5432:127.0.0.1:5432 ubuntu@51.161.102.40`. La consola de RabbitMQ: `ssh -L 15672:127.0.0.1:15672 ubuntu@51.161.102.40` y abrir `http://localhost:15672` con el usuario `admin`.
+
+### Secretos de los servicios (rol `secretos_servicios`)
+
+Infisical, proyecto *DesarrolloAccionesUd*, entorno **Production** (`prod`, el único: hay un solo servidor), es la fuente de verdad. En cada ejecución el rol:
+
+1. Lee `/compartidos` (debe tener `SECRET_APP`, el secreto de todas las aplicaciones) y `/msNN` de cada servicio (si la carpeta no existe, el servicio solo recibe lo compartido).
+2. Arma el archivo de cada servicio: `SECRET_APP`, más una copia con el nombre que espera su framework (`secretos_alias`), más lo propio de `/msNN`, que gana si repite un nombre.
+
+   | Servicio | Copias de `SECRET_APP` |
+   |---|---|
+   | ms01 | `MS01_MFA_PIMIENTA` |
+   | ms02, ms05, ms09, ms10, ms12 | `DJANGO_SECRET_KEY` |
+   | ms11 | `SECRET_KEY_BASE` |
+   | Los demás | solo `SECRET_APP` |
+
+3. Escribe `/srv/acciones-ud/config/msNN.env` (0600) con los valores entre comillas simples (Compose no interpola `$`). Un valor no puede tener comillas simples ni saltos de línea: un PEM se guarda con `\n` escapados.
+4. Recrea solo los servicios cuyo archivo cambió y que ya tienen imagen (`docker compose up -d --no-deps --force-recreate msNN`).
+
+- El archivo se **regenera completo**: lo que se agregue a mano en la VPS se pierde. Todo secreto nuevo va a Infisical.
+- Cambiar `SECRET_APP` invalida a la vez las sesiones de Django, las cookies firmadas de Rails y los códigos MFA pendientes de ms01. Usar un solo secreto para todo fue decisión del equipo (25-oct): si se filtra uno, se filtran todos.
+- Acceso: la misma identidad de máquina de `bases_datos` (rol `member` del proyecto) lee `/compartidos` y `/msNN`. Para ejecutar a mano sin ella: `INFISICAL_TOKEN=$(infisical user get token --plain) ansible-playbook sitio.yml --tags secretos …`.
+
+### Calidad y pruebas
+
+```bash
+make dependencias   # colecciones de requirements.yml
+make calidad        # sintaxis + yamllint + ansible-lint + pruebas unitarias (tests/unitarias.yml)
+INFISICAL_TOKEN=$(infisical user get token --plain) make integracion   # rol contra Infisical real, en una carpeta temporal
+```
+
+`make calidad` corre también en `.github/workflows/calidad.yml` (servidores de GitHub) en cada PR hacia `main`. Las pruebas no tocan la VPS ni Docker.
 
 ### Bus de eventos inf02 (RabbitMQ)
 
@@ -86,7 +118,7 @@ El rol declara toda la topología por la API de administración, a partir de `in
 | Push a `main` | **Aplica** los cambios. |
 | *Actions ▸ Ansible ▸ Run workflow* | Elegir modo (`prueba`/`aplicar`) y roles por etiqueta. |
 
-Corre en la propia VPS con `--connection=local` y `sudo`, así que no hay llaves SSH ni contraseñas en GitHub; el único secreto en GitHub es la identidad de máquina de Infisical.
+Corre en la propia VPS con `--connection=local` y `sudo`, así que no hay llaves SSH ni contraseñas en GitHub; el único secreto en GitHub es la identidad de máquina de Infisical (la usan `bases_datos` y `secretos_servicios`).
 
 ### Ejecución manual desde un equipo
 
