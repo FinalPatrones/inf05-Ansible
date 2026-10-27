@@ -1,12 +1,65 @@
 # {{ ansible_managed }} — FinalPatrones/inf05-Ansible, rol nginx.
+{% macro desafio_acme() %}
+	# Desafío de Let's Encrypt (certbot --webroot); también lo usan las renovaciones.
+	location ^~ /.well-known/acme-challenge/ {
+		root {{ nginx_acme_webroot }};
+	}
+{% endmacro %}
+{% macro certificado() %}
+	http2 on;
+	ssl_certificate     {{ nginx_tls_cert_dir }}/fullchain.pem;
+	ssl_certificate_key {{ nginx_tls_cert_dir }}/privkey.pem;
+	ssl_protocols TLSv1.2 TLSv1.3;
+	ssl_session_cache shared:acciones_tls:10m;
+	ssl_session_timeout 1d;
+	ssl_session_tickets off;
+{% if nginx_tls_hsts_segundos | int > 0 %}
+	add_header Strict-Transport-Security "max-age={{ nginx_tls_hsts_segundos }}" always;
+{% endif %}
+{% endmacro %}
+{% if nginx_tls %}
+# HTTP: solo el desafío de Let's Encrypt; lo demás va a HTTPS con el nombre canónico.
 server {
 	listen 80 default_server;
 	listen [::]:80 default_server;
+
+	server_name _;
+{{ desafio_acme() }}
+	location / {
+		return 301 https://{{ nginx_server_name }}$request_uri;
+	}
+}
+{% if nginx_tls_dominios | length > 1 %}
+
+# Alias ({{ nginx_tls_dominios[1:] | join(', ') }}) → nombre canónico.
+server {
+	listen 443 ssl;
+	listen [::]:443 ssl;
+
+	server_name {{ nginx_tls_dominios[1:] | join(' ') }};
+{{ certificado() }}
+	return 301 https://{{ nginx_server_name }}$request_uri;
+}
+{% endif %}
+
+{% endif %}
+server {
+{% if nginx_tls %}
+	listen 443 ssl default_server;
+	listen [::]:443 ssl default_server;
+{{ certificado() }}
+{% else %}
+	listen 80 default_server;
+	listen [::]:80 default_server;
+{% endif %}
 
 	root /var/www/html;
 	index index.html index.htm index.nginx-debian.html;
 
 	server_name {% if nginx_server_name %}{{ nginx_server_name }} {% endif %}_;
+{% if not nginx_tls %}
+{{ desafio_acme() }}
+{% endif %}
 
 	# Rutas de Acciones UD (inf01), instaladas por inf04-Despliegue.
 	include snippets/acciones-ud.conf;

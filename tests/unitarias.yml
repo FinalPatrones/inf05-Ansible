@@ -127,25 +127,61 @@
   connection: local
   gather_facts: false
   become: false
+  vars_files:
+    - ../roles/nginx/defaults/main.yml
   vars:
-    nginx_holamundo_api: false
-    nginx_frontend_upstream: "http://127.0.0.1:8100"
+    nginx_tls: false
+    servidor: "{{ lookup('ansible.builtin.template', '../roles/nginx/templates/default.j2') }}"
   tasks:
-    - name: Con dominio en Infisical
+    - name: Con una IP en Infisical
       vars:
         infisical_compartidos: { DOMINIO_PUBLICO: 51.161.102.40 }
-        nginx_server_name: "{{ infisical_compartidos.DOMINIO_PUBLICO }}"
-        servidor: "{{ lookup('ansible.builtin.template', '../roles/nginx/templates/default.j2') }}"
       ansible.builtin.assert:
         that:
           - "'server_name 51.161.102.40 _;' in servidor"
           - "'include snippets/acciones-ud.conf;' in servidor"
+          - "'listen 80 default_server;' in servidor"
+          - "'listen 443' not in servidor"
+          # Una IP no lleva certificado.
+          - nginx_tls_dominios == []
         quiet: true
 
     - name: Sin dominio
       vars:
-        nginx_server_name: ""
-        servidor: "{{ lookup('ansible.builtin.template', '../roles/nginx/templates/default.j2') }}"
+        infisical_compartidos: {}
       ansible.builtin.assert:
-        that: "'server_name _;' in servidor"
+        that:
+          - "'server_name _;' in servidor"
+          - nginx_tls_dominios == []
+        quiet: true
+
+    - name: Con dominio y sin certificado todavía
+      vars:
+        infisical_compartidos: { DOMINIO_PUBLICO: accionesud.online }
+      ansible.builtin.assert:
+        that:
+          - nginx_tls_dominios == ['accionesud.online', 'www.accionesud.online']
+          - nginx_tls_cert_dir == '/etc/letsencrypt/live/accionesud.online'
+          - "'server_name accionesud.online _;' in servidor"
+          # Sirve el desafío para poder pedir el certificado, pero sigue en HTTP.
+          - "'location ^~ /.well-known/acme-challenge/' in servidor"
+          - "'listen 443' not in servidor"
+        quiet: true
+
+    - name: Con dominio y certificado
+      vars:
+        infisical_compartidos: { DOMINIO_PUBLICO: accionesud.online }
+        nginx_tls: true
+        # El HTTP solo redirige; el server de la aplicación está en el 443.
+        servidor_http: "{{ servidor | regex_search('server \\{[^}]*listen 80[\\s\\S]*?\\n\\}') }}"
+      ansible.builtin.assert:
+        that:
+          - "'return 301 https://accionesud.online$request_uri;' in servidor_http"
+          - "'location ^~ /.well-known/acme-challenge/' in servidor_http"
+          - "'include snippets/acciones-ud.conf' not in servidor_http"
+          - "'listen 443 ssl default_server;' in servidor"
+          - "'server_name www.accionesud.online;' in servidor"
+          - "'ssl_certificate     /etc/letsencrypt/live/accionesud.online/fullchain.pem;' in servidor"
+          - "'Strict-Transport-Security \"max-age=31536000\"' in servidor"
+          - servidor | regex_findall('include snippets/acciones-ud.conf;') | length == 1
         quiet: true

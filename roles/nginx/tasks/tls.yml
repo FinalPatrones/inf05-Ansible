@@ -1,0 +1,65 @@
+# Certificado de Let's Encrypt para nginx_tls_dominios con el desafío webroot:
+# certbot deja el archivo en nginx_acme_webroot y Nginx lo sirve en /.well-known/.
+# certbot no edita la configuración de Nginx (la escribe este rol) y su timer
+# de systemd renueva el certificado; el hook recarga Nginx al renovar.
+- name: Resolver los dominios
+  ansible.builtin.command:
+    argv: [getent, ahostsv4, "{{ item }}"]
+  loop: "{{ nginx_tls_dominios }}"
+  register: nginx_dns
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Revisar que todos apunten solo a la VPS
+  ansible.builtin.set_fact:
+    nginx_dns_ips: "{{ nginx_dns_ips }}"
+    nginx_dns_listo: "{{ nginx_dns_ips.values() | reject('equalto', [nginx_tls_ip_publica]) | list | length == 0 }}"
+  vars:
+    # getent repite cada IP por tipo de socket; la primera columna es la IP.
+    nginx_dns_ips: >-
+      {{ dict(nginx_tls_dominios | zip(nginx_dns.results | map(attribute='stdout')
+         | map('regex_findall', '(?m)^(\S+)') | map('unique') | map('list'))) }}
+
+- name: Avisar que el DNS aún no apunta a la VPS
+  ansible.builtin.debug:
+    msg: >-
+      Sin certificado TLS: los dominios deben resolver solo a {{ nginx_tls_ip_publica }} y hoy resuelven a
+      {{ nginx_dns_ips }}. Cambiar el registro A en el DNS y volver a ejecutar el rol nginx.
+  when: not nginx_dns_listo
+
+# Nginx debe estar sirviendo /.well-known/acme-challenge/ antes de pedir el certificado.
+- name: Aplicar la configuración pendiente de Nginx
+  ansible.builtin.meta: flush_handlers
+
+- name: Emitir o ampliar el certificado
+  when: nginx_dns_listo
+  block:
+    - name: Crear la carpeta de hooks de renovación
+      ansible.builtin.file:
+        path: /etc/letsencrypt/renewal-hooks/deploy
+        state: directory
+        mode: "0755"
+
+    - name: Recargar Nginx cada vez que se renueve el certificado
+      ansible.builtin.copy:
+        dest: /etc/letsencrypt/renewal-hooks/deploy/recargar-nginx
+        content: |
+          #!/bin/sh
+          # {{ ansible_managed }} — FinalPatrones/inf05-Ansible, rol nginx.
+          nginx -t && systemctl reload nginx
+        mode: "0755"
+
+    - name: Pedir el certificado a Let's Encrypt
+      ansible.builtin.command:
+        argv: >-
+          {{ ['certbot', 'certonly', '--webroot', '-w', nginx_acme_webroot,
+              '--cert-name', nginx_server_name, '--non-interactive', '--agree-tos',
+              '--keep-until-expiring', '--expand']
+             + (['--email', nginx_tls_correo] if nginx_tls_correo else ['--register-unsafely-without-email'])
+             + (nginx_tls_dominios | map('regex_replace', '^', '--domain=') | list) }}
+      register: nginx_certbot
+      changed_when: "'Successfully received certificate' in (nginx_certbot.stdout ~ nginx_certbot.stderr)"
+
+    - name: Pasar el server a HTTPS
+      ansible.builtin.include_tasks: servidor.yml

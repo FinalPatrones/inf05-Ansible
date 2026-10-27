@@ -1,6 +1,21 @@
 nginx_holamundo_api: false
-# Dominio público (hoy la IP) desde Infisical prod /compartidos/DOMINIO_PUBLICO;
+# Dominio público desde Infisical prod /compartidos/DOMINIO_PUBLICO (accionesud.online);
 # vacío: solo el server por defecto (server_name _).
 nginx_server_name: "{{ (infisical_compartidos | default({})).DOMINIO_PUBLICO | default('') }}"
 # Contenedor del frontend (repo FrontEnd, servicio frontend de inf04); "" sirve /var/www/html.
 nginx_frontend_upstream: "http://127.0.0.1:8100"
+
+# TLS con Let's Encrypt (certbot, desafío webroot). El primero es el nombre canónico;
+# los demás redirigen a él. Vacío (DOMINIO_PUBLICO es una IP o no existe): solo HTTP.
+nginx_tls_dominios: >-
+  {{ [] if nginx_server_name is match('^[0-9.:]*$')
+     else [nginx_server_name, 'www.' ~ nginx_server_name] }}
+# El certificado solo se pide cuando todos los dominios resuelven a esta IP; mientras
+# tanto el server sigue en HTTP (evita gastar intentos fallidos de Let's Encrypt).
+nginx_tls_ip_publica: "{{ ansible_host }}"
+# Correo para avisos de Let's Encrypt; vacío: cuenta sin correo.
+nginx_tls_correo: ""
+nginx_acme_webroot: /var/www/letsencrypt
+nginx_tls_cert_dir: "/etc/letsencrypt/live/{{ nginx_server_name }}"
+# Strict-Transport-Security en segundos (1 año); 0 lo omite.
+nginx_tls_hsts_segundos: 31536000

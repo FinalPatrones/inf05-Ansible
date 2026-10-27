@@ -18,7 +18,7 @@ Deja la VPS en un estado conocido y repetible:
 | `base` | `base` | Paquetes base, actualizaciones de seguridad automáticas, zona horaria, swap (2 GB) y `vm.swappiness`. |
 | `docker` | `docker` | Repositorio oficial de Docker, Docker Engine y Compose, servicio activo y usuario `ubuntu` en el grupo `docker`. |
 | `infisical_compartidos` | `always` | Inicia sesión en Infisical una vez y lee `/compartidos` (`SECRET_APP`, `DOMINIO_PUBLICO`) para los roles siguientes. |
-| `nginx` | `nginx` | Nginx del host (inf01) y su server por defecto, con el `include` de las rutas de Acciones UD, `location /` hacia el frontend y la ruta `/api/` de HolaMundo. |
+| `nginx` | `nginx` | Nginx del host (inf01) y su server por defecto, con el `include` de las rutas de Acciones UD, `location /` hacia el frontend y la ruta `/api/` de HolaMundo; certificado TLS de Let's Encrypt (certbot) para el dominio público y redirección de HTTP a HTTPS. |
 | `acciones_ud` | `acciones_ud` | Carpetas del catálogo en `/srv/acciones-ud/{config,certs,logs,backups,despliegue}` con sus permisos. |
 | `bases_datos` | `bases_datos` | db01 PostgreSQL, db03 MongoDB, db04 redis-cache y db05 redis-state en contenedores, con una base y un usuario por servicio y sus contraseñas; y el bus de eventos inf02 RabbitMQ con su topología. |
 | `secretos_servicios` | `secretos` | `/srv/acciones-ud/config/msNN.env` de cada servicio desde Infisical (`SECRET_APP` compartido + carpeta `/msNN`), y recrea los contenedores cuyos secretos cambiaron. |
@@ -61,9 +61,18 @@ Corren en un proyecto de Compose propio, `/srv/acciones-ud/datos/docker-compose.
 - **Rotar una contraseña:** cambiar su valor en Infisical (solo letras y dígitos, porque va dentro de las URL) y aplicar. La del superusuario de PostgreSQL, la de `root` de MongoDB y la de `admin` de RabbitMQ solo se fijan al crear el volumen; para cambiarlas hay que hacerlo también dentro de la base. Borrarla en Infisical no la regenera: se restaura desde la copia local.
 - **Consultar desde un equipo:** túnel SSH, por ejemplo `ssh -L 5432:127.0.0.1:5432 ubuntu@51.161.102.40`. La consola de RabbitMQ: `ssh -L 15672:127.0.0.1:15672 ubuntu@51.161.102.40` y abrir `http://localhost:15672` con el usuario `admin`.
 
-### Dominio público
+### Dominio público y TLS
 
-`DOMINIO_PUBLICO` en Infisical (`prod` `/compartidos`) es el nombre con que se publica la plataforma; **hoy es la IP `51.161.102.40`** hasta que se autorice el dominio. El rol `nginx` lo pone en `server_name` del server por defecto (junto con `_`) y `secretos_servicios` lo entrega a todos los servicios en `msNN.env`. El frontend no lo necesita: llama a `/api` en el mismo origen. Al tener el dominio: cambiar el valor en Infisical, correr el workflow de Ansible y agregar TLS (pendiente).
+`DOMINIO_PUBLICO` en Infisical (`prod` `/compartidos`) es el nombre con que se publica la plataforma: **`accionesud.online`** (DNS en OVH). El rol `nginx` lo pone en `server_name` y `secretos_servicios` lo entrega a todos los servicios en `msNN.env`. El frontend no lo necesita: llama a `/api` en el mismo origen.
+
+Si `DOMINIO_PUBLICO` es un nombre (no una IP), el rol `nginx` pide un certificado de **Let's Encrypt** para `accionesud.online` y `www.accionesud.online` (`nginx_tls_dominios`):
+
+1. El server del puerto 80 sirve `/.well-known/acme-challenge/` desde `/var/www/letsencrypt` (desafío *webroot*: certbot no toca la configuración de Nginx).
+2. Antes de pedirlo, el rol comprueba que **todos los dominios resuelvan solo a `51.161.102.40`** (`nginx_tls_ip_publica`). Si no, sigue en HTTP y lo avisa en la salida del workflow; así no se gastan los intentos fallidos que Let's Encrypt limita por hora.
+3. Con el certificado en `/etc/letsencrypt/live/accionesud.online/`, el server de la aplicación pasa al **443** (HTTP/2, TLS 1.2–1.3, HSTS de un año), `www` redirige a `accionesud.online` y el 80 redirige todo a `https://accionesud.online` salvo el desafío.
+4. La renovación la hace el timer `certbot.timer` del paquete; el hook `/etc/letsencrypt/renewal-hooks/deploy/recargar-nginx` recarga Nginx.
+
+Las rutas de inf04 no cambian: se incluyen una sola vez, en el server HTTPS, y `X-Forwarded-Proto` llega como `https`. Para volver a solo HTTP basta con poner la IP en `DOMINIO_PUBLICO`.
 
 ### Secretos de los servicios (rol `secretos_servicios`)
 
@@ -166,6 +175,6 @@ Luego se hace push a `main` de `inf04-Despliegue` y de cada `msNN-*` para desple
 1. **Conectar los ms# a las bases (inf04):** en `docker-compose.yml` declarar la red externa `acciones-ud-datos`, unirla a los servicios que usan bases y agregar `{ path: /srv/acciones-ud/config/msNN.datos.env, required: false }` a su `env_file`.
 2. Registrar las llaves SSH de los cuatro integrantes en `ssh_llaves_autorizadas` y luego desactivar el acceso por contraseña.
 3. Cambiar la contraseña actual del usuario `ubuntu`.
-4. Agregar el rol de certificados TLS (Let's Encrypt) cuando exista un dominio.
+4. Apuntar el registro A de `accionesud.online` y `www` a `51.161.102.40` en OVH (hoy van a `213.186.33.5`, el estacionamiento de OVH) y no crear un registro AAAA que apunte a otro lado; hasta entonces no se emite el certificado.
 5. Completar las bases: db02 (réplica por streaming), respaldos diarios de db01 y db03 hacia db16 y su copia fuera de la VPS.
 6. inf02 está en la red `acciones-ud-datos`, no en `backend` como dice el catálogo, para que los ms# lo alcancen por la misma red que las bases; actualizar el catálogo o separarlo cuando exista la red `backend` compartida.

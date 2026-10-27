@@ -1,9 +1,9 @@
-# Nginx del host (inf01). Este rol administra la instalación y el server por
-# defecto; las rutas (snippets/acciones-ud.conf) y las zonas (conf.d/acciones-ud-zonas.conf)
-# las instala el CD de inf04-Despliegue.
-- name: Instalar Nginx
+# Nginx del host (inf01). Este rol administra la instalación, el server por
+# defecto y el certificado TLS; las rutas (snippets/acciones-ud.conf) y las zonas
+# (conf.d/acciones-ud-zonas.conf) las instala el CD de inf04-Despliegue.
+- name: Instalar Nginx y certbot
   ansible.builtin.apt:
-    name: nginx
+    name: [nginx, certbot]
     state: present
 
 - name: Crear las rutas de Acciones UD vacías si inf04 aún no las instaló
@@ -16,22 +16,21 @@
     - /etc/nginx/snippets/acciones-ud.conf
     - /etc/nginx/conf.d/acciones-ud-zonas.conf
 
-- name: Configurar el server por defecto
-  ansible.builtin.template:
-    src: default.j2
-    dest: /etc/nginx/sites-available/default
-    mode: "0644"
-    backup: true
-  notify: Recargar Nginx
-
-- name: Habilitar el server por defecto
+- name: Crear la carpeta del desafío de Let's Encrypt
   ansible.builtin.file:
-    src: /etc/nginx/sites-available/default
-    dest: /etc/nginx/sites-enabled/default
-    state: link
+    path: "{{ nginx_acme_webroot }}"
+    state: directory
+    mode: "0755"
+
+- name: Configurar el server por defecto
+  ansible.builtin.include_tasks: servidor.yml
 
 - name: Mantener Nginx activo
   ansible.builtin.service:
     name: nginx
     state: started
     enabled: true
+
+- name: Certificado TLS
+  ansible.builtin.include_tasks: tls.yml
+  when: nginx_tls_dominios | length > 0
