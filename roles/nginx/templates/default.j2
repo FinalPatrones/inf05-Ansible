@@ -6,7 +6,7 @@ server {
 	root /var/www/html;
 	index index.html index.htm index.nginx-debian.html;
 
-	server_name _;
+	server_name {% if nginx_server_name %}{{ nginx_server_name }} {% endif %}_;
 
 	# Rutas de Acciones UD (inf01), instaladas por inf04-Despliegue.
 	include snippets/acciones-ud.conf;

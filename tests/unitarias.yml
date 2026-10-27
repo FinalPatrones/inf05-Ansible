@@ -121,3 +121,31 @@
           ansible.builtin.assert:
             that: "'Falta SECRET_APP' in ansible_failed_result | string"
             quiet: true
+
+- name: Pruebas unitarias del server por defecto de Nginx
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+  vars:
+    nginx_holamundo_api: false
+    nginx_frontend_upstream: "http://127.0.0.1:8100"
+  tasks:
+    - name: Con dominio en Infisical
+      vars:
+        infisical_compartidos: { DOMINIO_PUBLICO: 51.161.102.40 }
+        nginx_server_name: "{{ infisical_compartidos.DOMINIO_PUBLICO }}"
+        servidor: "{{ lookup('ansible.builtin.template', '../roles/nginx/templates/default.j2') }}"
+      ansible.builtin.assert:
+        that:
+          - "'server_name 51.161.102.40 _;' in servidor"
+          - "'include snippets/acciones-ud.conf;' in servidor"
+        quiet: true
+
+    - name: Sin dominio
+      vars:
+        nginx_server_name: ""
+        servidor: "{{ lookup('ansible.builtin.template', '../roles/nginx/templates/default.j2') }}"
+      ansible.builtin.assert:
+        that: "'server_name _;' in servidor"
+        quiet: true

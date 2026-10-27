@@ -23,14 +23,16 @@
       clientId: "{{ infisical_client_id }}"
       clientSecret: "{{ infisical_client_secret }}"
   register: secretos_sesion
-  when: infisical_token | length == 0
+  # Reutiliza la sesión del rol infisical_compartidos si ya corrió.
+  when: infisical_token | length == 0 and infisical_sesion_token is not defined
   check_mode: false
   no_log: true
 
 - name: Definir el token de Infisical
   ansible.builtin.set_fact:
     secretos_token: >-
-      {{ infisical_token if infisical_token | length > 0 else secretos_sesion.json.accessToken }}
+      {{ infisical_token if infisical_token | length > 0
+         else infisical_sesion_token | default(secretos_sesion.json.accessToken | default('')) }}
   no_log: true
 
 # Una carpeta que no existe responde 404: el servicio solo recibe los compartidos.

@@ -11,6 +11,9 @@
       tags: [base]
     - role: docker
       tags: [docker]
+    # Sesión de Infisical y /compartidos (dominio, SECRET_APP) para los roles siguientes.
+    - role: infisical_compartidos
+      tags: [always]
     - role: nginx
       tags: [nginx]
     - role: acciones_ud

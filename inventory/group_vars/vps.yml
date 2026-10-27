@@ -22,6 +22,10 @@ ssh_llaves_autorizadas: []
 infisical_dominio: https://app.infisical.com
 infisical_proyecto_id: fd44ab58-fecf-4aeb-b493-58f67917a14a
 infisical_entorno: prod
+# Carpeta con lo que comparten todas las aplicaciones: SECRET_APP y DOMINIO_PUBLICO.
+infisical_ruta_compartidos: /compartidos
+# Token ya emitido para ejecutar a mano sin la identidad de máquina (vacío: Universal Auth).
+infisical_token: "{{ lookup('ansible.builtin.env', 'INFISICAL_TOKEN') }}"
 # Identidad de máquina (Universal Auth); en el workflow llegan de los secretos de GitHub.
 infisical_client_id: "{{ lookup('ansible.builtin.env', 'INFISICAL_CLIENT_ID') }}"
 infisical_client_secret: "{{ lookup('ansible.builtin.env', 'INFISICAL_CLIENT_SECRET') }}"

@@ -16,6 +16,15 @@
     secretos_config_dir: "{{ prueba_dir }}/config"
     secretos_recrear: false
   tasks:
+    - name: Iniciar sesión y leer /compartidos
+      ansible.builtin.include_role:
+        name: infisical_compartidos
+
+    - name: Verificar los valores compartidos (sin mostrarlos)
+      ansible.builtin.assert:
+        that: "'SECRET_APP' in infisical_compartidos"
+        quiet: true
+
     - name: Ejecutar el rol completo
       ansible.builtin.include_role:
         name: secretos_servicios

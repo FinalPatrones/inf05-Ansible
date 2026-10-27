@@ -8,11 +8,12 @@ Estados: `[ ]` pendiente · `[~]` en curso · `[x]` hecho (con fecha).
 
 - [x] 25-oct · Rol `secretos_servicios`: `msNN.env` desde Infisical (`SECRET_APP` compartido + `/msNN`) y recreación de los servicios afectados.
 - [x] 25-oct · `Makefile` y workflow `calidad.yml` (yamllint + ansible-lint + pruebas) en los PR hacia `main`.
+- [x] 26-oct · `DOMINIO_PUBLICO` desde Infisical en el `server_name` (rol `infisical_compartidos`).
 
 ## Pendiente
 
 - [ ] Primera aplicación en la VPS tras el merge: revisar en el `--check` del PR qué servicios se recrean. Los Django dejarán de usar la clave aleatoria de `instalar.sh` (se cierran sesiones, que hoy no existen).
 - [ ] Registrar llaves SSH del equipo y desactivar el acceso por contraseña (recomendación 2 del README).
-- [ ] TLS con Let's Encrypt cuando haya dominio.
+- [ ] TLS con Let's Encrypt cuando se autorice el dominio, leyendo `DOMINIO_PUBLICO` de Infisical.
 - [ ] db02 (réplica) y respaldos de db01/db03 hacia db16.
 - [ ] Reutilizar el inicio de sesión de Infisical entre `bases_datos` y `secretos_servicios` (hoy cada rol inicia su propia sesión).

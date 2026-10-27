@@ -1,3 +1,6 @@
 nginx_holamundo_api: false
+# Dominio público (hoy la IP) desde Infisical prod /compartidos/DOMINIO_PUBLICO;
+# vacío: solo el server por defecto (server_name _).
+nginx_server_name: "{{ (infisical_compartidos | default({})).DOMINIO_PUBLICO | default('') }}"
 # Contenedor del frontend (repo FrontEnd, servicio frontend de inf04); "" sirve /var/www/html.
 nginx_frontend_upstream: "http://127.0.0.1:8100"
