@@ -33,3 +33,11 @@ Hasta hoy solo `/bases-datos` de Infisical llegaba a la VPS (rol `bases_datos` �
 - `make calidad`: sintaxis OK · yamllint `--strict` sin errores · ansible-lint *production* 0 fallos/0 avisos (49 archivos) · pruebas unitarias: 0 fallos, 2 fallos esperados capturados por `rescue`.
 - `make integracion` contra Infisical (`prod`): ms01 `MS01_MFA_PIMIENTA, SECRET_APP` · ms03 `SECRET_APP` · ms05 `ALPACA_*` (4), `DJANGO_SECRET_KEY`, `SECRET_APP` · ms08 `SECRET_APP, TWILIO_*` (2) · ms11 `SECRET_APP, SECRET_KEY_BASE`.
 - No se ejecutó contra la VPS: se aplicará con el workflow al hacer merge a `main` (en el PR, el workflow de Ansible corre en modo `--check`).
+
+## 26-oct-2026 · Dominio desde Infisical
+
+- **`DOMINIO_PUBLICO`** (Infisical `prod` `/compartidos`, hoy `51.161.102.40`) es la variable del dominio pedida por el equipo mientras se autoriza el dominio real.
+- Rol nuevo **`infisical_compartidos`** (tag `always`), antes de `nginx`: inicia sesión una vez y expone `infisical_compartidos` e `infisical_sesion_token`. `secretos_servicios` reutiliza la sesión. Necesario porque `nginx` corre antes que `secretos_servicios`.
+- El rol `nginx` pone `server_name <DOMINIO_PUBLICO> _;` (sin valor: `server_name _;`). `instalar.sh` de inf04 solo busca `server_name _;` cuando falta el include, que este template ya trae, así que no choca.
+- `infisical_token`, `infisical_ruta_compartidos` pasan a `group_vars`.
+- Pruebas unitarias nuevas del template de Nginx (con y sin dominio). `make calidad` e integración contra Infisical: OK.

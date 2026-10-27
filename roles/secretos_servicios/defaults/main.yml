@@ -25,9 +25,5 @@ secretos_alias:
   ms11: { SECRET_KEY_BASE: SECRET_APP }
   ms12: { DJANGO_SECRET_KEY: SECRET_APP }
 
-# Token de Infisical ya emitido (por ejemplo, `infisical user get token`) para
-# ejecutar a mano sin la identidad de máquina. Vacío: Universal Auth.
-infisical_token: "{{ lookup('ansible.builtin.env', 'INFISICAL_TOKEN') }}"
-
 # Recrear el contenedor del servicio cuando cambia su archivo de secretos.
 secretos_recrear: true

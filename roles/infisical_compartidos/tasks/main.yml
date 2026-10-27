@@ -1,0 +1,51 @@
+---
+# Inicia sesión en Infisical una vez por ejecución y lee la carpeta /compartidos
+# (SECRET_APP, DOMINIO_PUBLICO…). Deja infisical_sesion_token e
+# infisical_compartidos para los roles siguientes (nginx, secretos_servicios).
+# Corre siempre (tag always) porque nginx necesita el dominio.
+
+- name: Exigir credenciales de Infisical
+  ansible.builtin.assert:
+    that: >-
+      infisical_token | default('') | length > 0 or
+      (infisical_client_id | length > 0 and infisical_client_secret | length > 0)
+    fail_msg: >-
+      Faltan INFISICAL_CLIENT_ID e INFISICAL_CLIENT_SECRET (identidad de máquina) o INFISICAL_TOKEN.
+    quiet: true
+
+- name: Iniciar sesión en Infisical
+  ansible.builtin.uri:
+    url: "{{ infisical_dominio }}/api/v1/auth/universal-auth/login"
+    method: POST
+    body_format: json
+    body:
+      clientId: "{{ infisical_client_id }}"
+      clientSecret: "{{ infisical_client_secret }}"
+  register: infisical_compartidos_sesion
+  when: infisical_token | default('') | length == 0
+  check_mode: false
+  no_log: true
+
+- name: Guardar el token de la sesión
+  ansible.builtin.set_fact:
+    infisical_sesion_token: >-
+      {{ infisical_token if infisical_token | default('') | length > 0
+         else infisical_compartidos_sesion.json.accessToken }}
+  no_log: true
+
+- name: Leer la carpeta compartida
+  ansible.builtin.uri:
+    url: >-
+      {{ infisical_dominio }}/api/v4/secrets?{{ {'projectId': infisical_proyecto_id,
+         'environment': infisical_entorno, 'secretPath': infisical_ruta_compartidos} | urlencode }}
+    headers:
+      Authorization: "Bearer {{ infisical_sesion_token }}"
+  register: infisical_compartidos_leidos
+  check_mode: false
+  no_log: true
+
+- name: Exponer los valores compartidos
+  ansible.builtin.set_fact:
+    infisical_compartidos: >-
+      {{ infisical_compartidos_leidos.json.secrets | items2dict(key_name='secretKey', value_name='secretValue') }}
+  no_log: true

@@ -17,6 +17,7 @@ Deja la VPS en un estado conocido y repetible:
 |---|---|---|
 | `base` | `base` | Paquetes base, actualizaciones de seguridad automáticas, zona horaria, swap (2 GB) y `vm.swappiness`. |
 | `docker` | `docker` | Repositorio oficial de Docker, Docker Engine y Compose, servicio activo y usuario `ubuntu` en el grupo `docker`. |
+| `infisical_compartidos` | `always` | Inicia sesión en Infisical una vez y lee `/compartidos` (`SECRET_APP`, `DOMINIO_PUBLICO`) para los roles siguientes. |
 | `nginx` | `nginx` | Nginx del host (inf01) y su server por defecto, con el `include` de las rutas de Acciones UD, `location /` hacia el frontend y la ruta `/api/` de HolaMundo. |
 | `acciones_ud` | `acciones_ud` | Carpetas del catálogo en `/srv/acciones-ud/{config,certs,logs,backups,despliegue}` con sus permisos. |
 | `bases_datos` | `bases_datos` | db01 PostgreSQL, db03 MongoDB, db04 redis-cache y db05 redis-state en contenedores, con una base y un usuario por servicio y sus contraseñas; y el bus de eventos inf02 RabbitMQ con su topología. |
@@ -59,6 +60,10 @@ Corren en un proyecto de Compose propio, `/srv/acciones-ud/datos/docker-compose.
 - **Agregar un servicio:** sumarlo a `postgres_bases`, `mongo_usuarios` o `redis_*_clientes` en [`roles/bases_datos/defaults/main.yml`](roles/bases_datos/defaults/main.yml) y aplicar; se crean su usuario, su base, su contraseña en Infisical y su archivo de conexión.
 - **Rotar una contraseña:** cambiar su valor en Infisical (solo letras y dígitos, porque va dentro de las URL) y aplicar. La del superusuario de PostgreSQL, la de `root` de MongoDB y la de `admin` de RabbitMQ solo se fijan al crear el volumen; para cambiarlas hay que hacerlo también dentro de la base. Borrarla en Infisical no la regenera: se restaura desde la copia local.
 - **Consultar desde un equipo:** túnel SSH, por ejemplo `ssh -L 5432:127.0.0.1:5432 ubuntu@51.161.102.40`. La consola de RabbitMQ: `ssh -L 15672:127.0.0.1:15672 ubuntu@51.161.102.40` y abrir `http://localhost:15672` con el usuario `admin`.
+
+### Dominio público
+
+`DOMINIO_PUBLICO` en Infisical (`prod` `/compartidos`) es el nombre con que se publica la plataforma; **hoy es la IP `51.161.102.40`** hasta que se autorice el dominio. El rol `nginx` lo pone en `server_name` del server por defecto (junto con `_`) y `secretos_servicios` lo entrega a todos los servicios en `msNN.env`. El frontend no lo necesita: llama a `/api` en el mismo origen. Al tener el dominio: cambiar el valor en Infisical, correr el workflow de Ansible y agregar TLS (pendiente).
 
 ### Secretos de los servicios (rol `secretos_servicios`)
 
