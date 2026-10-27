@@ -1,0 +1,24 @@
+# Server por defecto: con HTTPS si ya existe el certificado de nginx_server_name,
+# solo HTTP si no. tls.yml lo vuelve a incluir después de emitir el certificado.
+- name: Buscar el certificado TLS
+  ansible.builtin.stat:
+    path: "{{ nginx_tls_cert_dir }}/fullchain.pem"
+  register: nginx_cert
+
+- name: Decidir si el server usa TLS
+  ansible.builtin.set_fact:
+    nginx_tls: "{{ nginx_tls_dominios | length > 0 and nginx_cert.stat.exists }}"
+
+- name: Escribir el server por defecto
+  ansible.builtin.template:
+    src: default.j2
+    dest: /etc/nginx/sites-available/default
+    mode: "0644"
+    backup: true
+  notify: Recargar Nginx
+
+- name: Habilitar el server por defecto
+  ansible.builtin.file:
+    src: /etc/nginx/sites-available/default
+    dest: /etc/nginx/sites-enabled/default
+    state: link
