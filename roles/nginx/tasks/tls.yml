@@ -46,7 +46,7 @@
         dest: /etc/letsencrypt/renewal-hooks/deploy/recargar-nginx
         content: |
           #!/bin/sh
-          # {{ ansible_managed }} — FinalPatrones/inf05-Ansible, rol nginx.
+          # Administrado por Ansible — FinalPatrones/inf05-Ansible, rol nginx.
           nginx -t && systemctl reload nginx
         mode: "0755"
 
