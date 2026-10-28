@@ -12,10 +12,20 @@ nginx_tls_dominios: >-
      else [nginx_server_name, 'www.' ~ nginx_server_name] }}
 # El certificado solo se pide cuando todos los dominios resuelven a esta IP; mientras
 # tanto el server sigue en HTTP (evita gastar intentos fallidos de Let's Encrypt).
-nginx_tls_ip_publica: "{{ ansible_host }}"
+nginx_tls_ip_publica: "{{ nginx_ip_publica }}"
 # Correo para avisos de Let's Encrypt; vacío: cuenta sin correo.
 nginx_tls_correo: ""
 nginx_acme_webroot: /var/www/letsencrypt
 nginx_tls_cert_dir: "/etc/letsencrypt/live/{{ nginx_server_name }}"
 # Strict-Transport-Security en segundos (1 año); 0 lo omite.
 nginx_tls_hsts_segundos: 31536000
+
+# IP pública de la VPS (inventario); la usan el TLS y el server de la documentación.
+nginx_ip_publica: "{{ ansible_host | default('') }}"
+# Documentación OpenAPI de los ms# (snippets/acciones-ud-docs.conf, lo instala inf04):
+# se publica solo por la IP pública, nunca por el dominio (convención de
+# repositorios/CLAUDE.md §10). Infisical prod /compartidos/DOCS_OCULTAR_EN_IP=true
+# la oculta también por la IP; si no existe, se muestra.
+nginx_docs_ocultar_en_ip: "{{ (infisical_compartidos | default({})).DOCS_OCULTAR_EN_IP | default('false') | bool }}"
+# Sin dominio (DOMINIO_PUBLICO vacío o una IP) el server principal es el de la IP.
+nginx_ip_es_principal: "{{ nginx_server_name in ['', nginx_ip_publica] or nginx_server_name is match('^[0-9.:]*$') }}"

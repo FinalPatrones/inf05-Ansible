@@ -17,50 +17,7 @@
 	add_header Strict-Transport-Security "max-age={{ nginx_tls_hsts_segundos }}" always;
 {% endif %}
 {% endmacro %}
-{% if nginx_tls %}
-# HTTP: solo el desafío de Let's Encrypt; lo demás va a HTTPS con el nombre canónico.
-server {
-	listen 80 default_server;
-	listen [::]:80 default_server;
-
-	server_name _;
-{{ desafio_acme() }}
-	location / {
-		return 301 https://{{ nginx_server_name }}$request_uri;
-	}
-}
-{% if nginx_tls_dominios | length > 1 %}
-
-# Alias ({{ nginx_tls_dominios[1:] | join(', ') }}) → nombre canónico.
-server {
-	listen 443 ssl;
-	listen [::]:443 ssl;
-
-	server_name {{ nginx_tls_dominios[1:] | join(' ') }};
-{{ certificado() }}
-	return 301 https://{{ nginx_server_name }}$request_uri;
-}
-{% endif %}
-
-{% endif %}
-server {
-{% if nginx_tls %}
-	listen 443 ssl default_server;
-	listen [::]:443 ssl default_server;
-{{ certificado() }}
-{% else %}
-	listen 80 default_server;
-	listen [::]:80 default_server;
-{% endif %}
-
-	root /var/www/html;
-	index index.html index.htm index.nginx-debian.html;
-
-	server_name {% if nginx_server_name %}{{ nginx_server_name }} {% endif %}_;
-{% if not nginx_tls %}
-{{ desafio_acme() }}
-{% endif %}
-
+{% macro rutas() %}
 	# Rutas de Acciones UD (inf01), instaladas por inf04-Despliegue.
 	include snippets/acciones-ud.conf;
 
@@ -87,5 +44,78 @@ server {
 	location /api/ {
 		proxy_pass http://localhost:8000/;
 	}
+{% endif %}
+{% endmacro %}
+{% if nginx_tls %}
+# HTTP: solo el desafío de Let's Encrypt; lo demás va a HTTPS con el nombre canónico.
+server {
+	listen 80 default_server;
+	listen [::]:80 default_server;
+
+	server_name _;
+{{ desafio_acme() }}
+	location / {
+		return 301 https://{{ nginx_server_name }}$request_uri;
+	}
+}
+{% if nginx_tls_dominios | length > 1 %}
+
+# Alias ({{ nginx_tls_dominios[1:] | join(', ') }}) → nombre canónico.
+server {
+	listen 443 ssl;
+	listen [::]:443 ssl;
+
+	server_name {{ nginx_tls_dominios[1:] | join(' ') }};
+{{ certificado() }}
+	return 301 https://{{ nginx_server_name }}$request_uri;
+}
+{% endif %}
+
+{% endif %}
+{% if nginx_ip_publica and not nginx_ip_es_principal and not nginx_docs_ocultar_en_ip %}
+# Por la IP pública ({{ nginx_ip_publica }}): documentación OpenAPI de los ms#, que el
+# dominio no publica. Se quita con DOCS_OCULTAR_EN_IP=true en Infisical /compartidos.
+server {
+	listen 80;
+	listen [::]:80;
+
+	server_name {{ nginx_ip_publica }};
+
+	include snippets/acciones-ud-docs.conf;
+{% if nginx_tls %}
+
+	# La aplicación solo por HTTPS y con el nombre canónico.
+	location / {
+		return 301 https://{{ nginx_server_name }}$request_uri;
+	}
+{% else %}
+{{ rutas() }}
+{% endif %}
+}
+
+{% endif %}
+server {
+{% if nginx_tls %}
+	listen 443 ssl default_server;
+	listen [::]:443 ssl default_server;
+{{ certificado() }}
+{% else %}
+	listen 80 default_server;
+	listen [::]:80 default_server;
+{% endif %}
+
+	root /var/www/html;
+	index index.html index.htm index.nginx-debian.html;
+
+	server_name {% if nginx_server_name %}{{ nginx_server_name }} {% endif %}_;
+{% if not nginx_tls %}
+{{ desafio_acme() }}
+{% endif %}
+
+{{ rutas() }}
+{% if nginx_ip_es_principal and not nginx_docs_ocultar_en_ip %}
+
+	# Documentación OpenAPI de los ms# (sin dominio, la IP es este server).
+	include snippets/acciones-ud-docs.conf;
 {% endif %}
 }

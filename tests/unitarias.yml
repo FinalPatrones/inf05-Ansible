@@ -185,3 +185,75 @@
           - "'Strict-Transport-Security \"max-age=31536000\"' in servidor"
           - servidor | regex_findall('include snippets/acciones-ud.conf;') | length == 1
         quiet: true
+
+    - name: Con dominio y certificado, la documentación solo por la IP
+      vars:
+        infisical_compartidos: { DOMINIO_PUBLICO: accionesud.online }
+        nginx_ip_publica: 51.161.102.40
+        nginx_tls: true
+        servidor_ip: "{{ servidor | regex_search('server \\{[^}]*server_name 51.161.102.40;[\\s\\S]*?\\n\\}') }}"
+        servidor_dominio: "{{ servidor | regex_search('server \\{\\n\\tlisten 443 ssl default_server;[\\s\\S]*?\\n\\}\\n?$') }}"
+      ansible.builtin.assert:
+        that:
+          - servidor_dominio | length > 0
+          - "'include snippets/acciones-ud-docs.conf;' in servidor_ip"
+          # Por la IP no se sirve la aplicación: va al dominio con HTTPS.
+          - "'return 301 https://accionesud.online$request_uri;' in servidor_ip"
+          - "'include snippets/acciones-ud.conf;' not in servidor_ip"
+          - "'include snippets/acciones-ud-docs.conf' not in servidor_dominio"
+          - servidor | regex_findall('include snippets/acciones-ud-docs.conf;') | length == 1
+          - servidor | regex_findall('include snippets/acciones-ud.conf;') | length == 1
+        quiet: true
+
+    - name: Con dominio sin certificado, la IP sirve la documentación y la aplicación
+      vars:
+        infisical_compartidos: { DOMINIO_PUBLICO: accionesud.online }
+        nginx_ip_publica: 51.161.102.40
+        servidor_ip: "{{ servidor | regex_search('server \\{[^}]*server_name 51.161.102.40;[\\s\\S]*?\\n\\}') }}"
+      ansible.builtin.assert:
+        that:
+          - "'include snippets/acciones-ud-docs.conf;' in servidor_ip"
+          - "'include snippets/acciones-ud.conf;' in servidor_ip"
+          - "'server_name accionesud.online _;' in servidor"
+          - servidor | regex_findall('include snippets/acciones-ud-docs.conf;') | length == 1
+        quiet: true
+
+    - name: Sin dominio, la documentación va en el server principal
+      vars:
+        infisical_compartidos: { DOMINIO_PUBLICO: 51.161.102.40 }
+        nginx_ip_publica: 51.161.102.40
+      ansible.builtin.assert:
+        that:
+          - "'server_name 51.161.102.40;' not in servidor"
+          - servidor | regex_findall('include snippets/acciones-ud-docs.conf;') | length == 1
+        quiet: true
+
+    - name: DOCS_OCULTAR_EN_IP la quita de todas partes
+      vars:
+        nginx_ip_publica: 51.161.102.40
+      block:
+        - name: Con dominio y certificado
+          vars:
+            infisical_compartidos: { DOMINIO_PUBLICO: accionesud.online, DOCS_OCULTAR_EN_IP: "true" }
+            nginx_tls: true
+          ansible.builtin.assert:
+            that:
+              - "'acciones-ud-docs.conf' not in servidor"
+              - "'server_name 51.161.102.40;' not in servidor"
+            quiet: true
+
+        - name: Sin dominio
+          vars:
+            infisical_compartidos: { DOMINIO_PUBLICO: 51.161.102.40, DOCS_OCULTAR_EN_IP: "True" }
+          ansible.builtin.assert:
+            that:
+              - "'acciones-ud-docs.conf' not in servidor"
+            quiet: true
+
+        - name: Un valor distinto de true no la oculta
+          vars:
+            infisical_compartidos: { DOMINIO_PUBLICO: accionesud.online, DOCS_OCULTAR_EN_IP: "false" }
+          ansible.builtin.assert:
+            that:
+              - "'include snippets/acciones-ud-docs.conf;' in servidor"
+            quiet: true

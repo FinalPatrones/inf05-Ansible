@@ -1,6 +1,7 @@
 # Nginx del host (inf01). Este rol administra la instalación, el server por
 # defecto y el certificado TLS; las rutas (snippets/acciones-ud.conf) y las zonas
-# (conf.d/acciones-ud-zonas.conf) las instala el CD de inf04-Despliegue.
+# (conf.d/acciones-ud-zonas.conf) las instala el CD de inf04-Despliegue, igual que la
+# documentación OpenAPI (snippets/acciones-ud-docs.conf), que solo va en el server de la IP.
 - name: Instalar Nginx y certbot
   ansible.builtin.apt:
     name: [nginx, certbot]
@@ -14,6 +15,7 @@
     force: false
   loop:
     - /etc/nginx/snippets/acciones-ud.conf
+    - /etc/nginx/snippets/acciones-ud-docs.conf
     - /etc/nginx/conf.d/acciones-ud-zonas.conf
 
 - name: Crear la carpeta del desafío de Let's Encrypt
