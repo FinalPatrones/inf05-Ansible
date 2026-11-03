@@ -1,0 +1,12 @@
+# inf06 Grafana — dashboards versionados en inf05 (roles/observabilidad/files/grafana/dashboards).
+# Se editan en el repositorio, no en la interfaz.
+apiVersion: 1
+providers:
+  - name: acciones-ud
+    folder: Acciones UD
+    type: file
+    disableDeletion: true
+    allowUiUpdates: false
+    updateIntervalSeconds: 60
+    options:
+      path: /etc/grafana/dashboards

@@ -1,0 +1,34 @@
+usuario_servicio: ubuntu
+acciones_ud_base: /srv/acciones-ud
+
+# Proyecto de Compose propio (no se mezcla con el de inf04 ni con el de las bases).
+obs_proyecto: acciones-ud-observabilidad
+obs_dir: "{{ acciones_ud_base }}/observabilidad"
+obs_config_dir: "{{ acciones_ud_base }}/config"
+# Red interna del stack: Alloy → Loki/Prometheus ← Grafana. Ningún ms# entra en ella.
+obs_red: acciones-ud-observabilidad
+
+# Infisical: contraseña del administrador de Grafana (GRAFANA_ADMIN_PASSWORD).
+obs_infisical_ruta: /inf06
+
+# Imágenes (versión exacta).
+obs_loki_imagen: grafana/loki:3.7.9
+obs_prometheus_imagen: prom/prometheus:v3.15.1
+obs_alloy_imagen: grafana/alloy:v1.21.3
+obs_grafana_imagen: grafana/grafana:13.2.5
+
+# Retención de logs (db07) y métricas (db18). La VPS tiene 4 GB de RAM y disco
+# limitado: una semana alcanza para operar y depurar.
+obs_retencion_horas: 168
+obs_prometheus_retencion_tamano: 1GB
+obs_intervalo_metricas: 30s
+
+# Límites de memoria (VPS de 4 GB con los ms#, las bases e Infisical).
+obs_loki_memoria: 256m
+obs_prometheus_memoria: 256m
+obs_alloy_memoria: 192m
+obs_grafana_memoria: 192m
+
+# Grafana: solo en 127.0.0.1; Nginx lo publica en /grafana/ del server de la IP.
+obs_grafana_puerto: 3000
+obs_grafana_url: "http://{{ ansible_host | default('localhost') }}/grafana/"

@@ -29,3 +29,6 @@ nginx_ip_publica: "{{ ansible_host | default('') }}"
 nginx_docs_ocultar_en_ip: "{{ (infisical_compartidos | default({})).DOCS_OCULTAR_EN_IP | default('false') | bool }}"
 # Sin dominio (DOMINIO_PUBLICO vacío o una IP) el server principal es el de la IP.
 nginx_ip_es_principal: "{{ nginx_server_name in ['', nginx_ip_publica] or nginx_server_name is match('^[0-9.:]*$') }}"
+# Grafana (inf06, rol observabilidad) en /grafana/, solo en el server de la IP, nunca por el dominio.
+nginx_grafana: true
+nginx_grafana_puerto: 3000

@@ -1,0 +1,167 @@
+# Logs centralizados y métricas: inf03 Alloy → db07 Loki y db18 Prometheus → inf06 Grafana.
+# Grafana queda en 127.0.0.1:{{ obs_grafana_puerto }}; el rol nginx lo publica en /grafana/
+# solo en el server de la IP. La contraseña del administrador vive en Infisical
+# ({{ infisical_entorno }}, {{ obs_infisical_ruta }}).
+
+# --- Secretos -----------------------------------------------------------------
+
+- name: Leer la contraseña de Grafana en Infisical
+  ansible.builtin.uri:
+    url: >-
+      {{ infisical_dominio }}/api/v4/secrets?{{ {'projectId': infisical_proyecto_id,
+         'environment': infisical_entorno, 'secretPath': obs_infisical_ruta} | urlencode }}
+    headers:
+      # La sesión la abre infisical_compartidos (tag always).
+      Authorization: "Bearer {{ infisical_sesion_token }}"
+  register: obs_infisical
+  check_mode: false
+  no_log: true
+
+- name: Exigir la contraseña del administrador de Grafana
+  ansible.builtin.assert:
+    that: >-
+      (obs_infisical.json.secrets | items2dict(key_name='secretKey', value_name='secretValue')).GRAFANA_ADMIN_PASSWORD
+      | default('') | length >= 16
+    fail_msg: "Falta GRAFANA_ADMIN_PASSWORD (16 caracteres o más) en Infisical {{ infisical_entorno }} {{ obs_infisical_ruta }}."
+    quiet: true
+
+- name: Guardar la contraseña de Grafana
+  ansible.builtin.set_fact:
+    obs_grafana_clave: >-
+      {{ (obs_infisical.json.secrets | items2dict(key_name='secretKey', value_name='secretValue')).GRAFANA_ADMIN_PASSWORD }}
+  no_log: true
+
+- name: Crear las carpetas del stack
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: "{{ usuario_servicio }}"
+    group: "{{ usuario_servicio }}"
+    mode: "0755"
+  loop:
+    - "{{ obs_dir }}"
+    - "{{ obs_config_dir }}"
+
+- name: Escribir la contraseña de Grafana
+  ansible.builtin.copy:
+    dest: "{{ obs_config_dir }}/inf06.env"
+    content: "GF_SECURITY_ADMIN_PASSWORD={{ obs_grafana_clave }}\n"
+    owner: "{{ usuario_servicio }}"
+    group: "{{ usuario_servicio }}"
+    mode: "0600"
+  no_log: true
+
+# --- Configuración --------------------------------------------------------------
+# Deben existir antes de levantar los contenedores: Docker crea una carpeta si el
+# archivo de un bind mount no existe.
+
+- name: Instalar la configuración de Loki y Prometheus
+  ansible.builtin.template:
+    src: "{{ item.origen }}"
+    dest: "{{ obs_dir }}/{{ item.destino }}"
+    owner: "{{ usuario_servicio }}"
+    group: "{{ usuario_servicio }}"
+    mode: "0644"
+  loop:
+    - { origen: loki.yaml.j2, destino: loki.yaml, contenedor: acciones-ud-db07 }
+    - { origen: prometheus.yml.j2, destino: prometheus.yml, contenedor: acciones-ud-db18 }
+  loop_control:
+    label: "{{ item.destino }}"
+  register: obs_config
+
+- name: Instalar la configuración de Alloy
+  ansible.builtin.copy:
+    src: config.alloy
+    dest: "{{ obs_dir }}/config.alloy"
+    owner: "{{ usuario_servicio }}"
+    group: "{{ usuario_servicio }}"
+    mode: "0644"
+  register: obs_alloy
+
+- name: Instalar el aprovisionamiento y los dashboards de Grafana
+  ansible.builtin.copy:
+    src: grafana/
+    dest: "{{ obs_dir }}/grafana/"
+    owner: "{{ usuario_servicio }}"
+    group: "{{ usuario_servicio }}"
+    mode: "u=rwX,g=rX,o=rX"
+  register: obs_grafana_archivos
+
+- name: Instalar el compose de la observabilidad
+  ansible.builtin.template:
+    src: docker-compose.yml.j2
+    dest: "{{ obs_dir }}/docker-compose.yml"
+    owner: "{{ usuario_servicio }}"
+    group: "{{ usuario_servicio }}"
+    mode: "0644"
+    validate: docker compose -f %s config -q
+  register: obs_compose
+
+# --- Contenedores -------------------------------------------------------------
+
+- name: Levantar la observabilidad y esperar a que esté sana
+  community.docker.docker_compose_v2:
+    project_src: "{{ obs_dir }}"
+    state: present
+    pull: missing
+    wait: true
+    wait_timeout: 300
+  register: obs_levantado
+  # En --check el compose todavía no existe en un servidor nuevo.
+  when: not (ansible_check_mode and obs_compose is changed)
+
+- name: Esperar a que Loki esté listo (desde inf06, que sí tiene wget)
+  ansible.builtin.command:
+    cmd: docker exec acciones-ud-inf06 wget -qO- http://db07:3100/ready
+  register: obs_loki_listo
+  until: "'ready' in obs_loki_listo.stdout"
+  retries: 30
+  delay: 5
+  changed_when: false
+  when: not ansible_check_mode
+
+# La configuración va por bind mount y solo se lee al arrancar: si cambió y el
+# contenedor no se recreó, se reinicia. Alloy y Grafana recargan solos sus archivos,
+# pero reiniciar es más simple y seguro.
+- name: Reiniciar los contenedores con configuración nueva
+  ansible.builtin.command:
+    cmd: docker restart {{ obs_reiniciar | join(' ') }}
+  vars:
+    obs_reiniciar: >-
+      {{ (obs_config.results | selectattr('changed') | map(attribute='item.contenedor') | list)
+         + (['acciones-ud-inf03'] if obs_alloy is changed else [])
+         + (['acciones-ud-inf06'] if obs_grafana_archivos is changed else []) }}
+  when:
+    - obs_reiniciar | length > 0
+    - obs_levantado is not changed
+    - not ansible_check_mode
+  changed_when: true
+
+# GF_SECURITY_ADMIN_PASSWORD solo vale al crear la base de Grafana (volumen db20). En
+# cada ejecución se comprueba la contraseña de Infisical contra la API y, si no
+# entra, se aplica sobre la cuenta existente: así un cambio en Infisical (o un
+# intento fallido anterior) se corrige solo.
+- name: Comprobar la contraseña del administrador de Grafana
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ obs_grafana_puerto }}/grafana/api/user"
+    user: admin
+    password: "{{ obs_grafana_clave }}"
+    force_basic_auth: true
+    status_code: [200, 401]
+  register: obs_grafana_login
+  until: obs_grafana_login.status in [200, 401]
+  retries: 12
+  delay: 5
+  when: not ansible_check_mode
+  no_log: true
+
+- name: Aplicar la contraseña del administrador de Grafana
+  ansible.builtin.command:
+    argv: [docker, exec, -i, acciones-ud-inf06, grafana, cli, admin, reset-admin-password, --password-from-stdin]
+    stdin: "{{ obs_grafana_clave }}"
+    stdin_add_newline: false
+  when:
+    - not ansible_check_mode
+    - obs_grafana_login.status == 401
+  changed_when: true
+  no_log: true

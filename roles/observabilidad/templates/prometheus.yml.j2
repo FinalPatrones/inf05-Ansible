@@ -1,0 +1,12 @@
+# {{ ansible_managed }} — db18 Prometheus. No raspa a nadie: inf03 Alloy le envía
+# las métricas del host y de los contenedores por remote write.
+global:
+  scrape_interval: {{ obs_intervalo_metricas }}
+  evaluation_interval: {{ obs_intervalo_metricas }}
+
+scrape_configs:
+  # Las métricas del propio Prometheus (ingesta, tamaño del TSDB).
+  - job_name: db18
+    static_configs:
+      - targets: ["localhost:9090"]
+        labels: { servicio: db18 }

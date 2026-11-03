@@ -22,6 +22,7 @@ Deja la VPS en un estado conocido y repetible:
 | `acciones_ud` | `acciones_ud` | Carpetas del catálogo en `/srv/acciones-ud/{config,certs,logs,backups,despliegue}` con sus permisos. |
 | `bases_datos` | `bases_datos` | db01 PostgreSQL, db03 MongoDB, db04 redis-cache y db05 redis-state en contenedores, con una base y un usuario por servicio y sus contraseñas; y el bus de eventos inf02 RabbitMQ con su topología. |
 | `secretos_servicios` | `secretos` | `/srv/acciones-ud/config/msNN.env` de cada servicio desde Infisical (`SECRET_APP` compartido + carpeta `/msNN`), y recrea los contenedores cuyos secretos cambiaron. |
+| `observabilidad` | `observabilidad` | Logs centralizados y métricas: inf03 Alloy → db07 Loki y db18 Prometheus → inf06 Grafana, con sus dashboards. Grafana solo por la IP en `/grafana/`. |
 | `github_runner` | `runner` | Runner self-hosted de la organización: lo registra si no existe y lo mantiene activo. |
 | `seguridad` | `seguridad` | Firewall `ufw` (solo 22, 80 y 443), fail2ban para SSH, llaves SSH del equipo y acceso por contraseña. |
 
@@ -94,6 +95,28 @@ Infisical, proyecto *DesarrolloAccionesUd*, entorno **Production** (`prod`, el �
 - El archivo se **regenera completo**: lo que se agregue a mano en la VPS se pierde. Todo secreto nuevo va a Infisical.
 - Cambiar `SECRET_APP` invalida a la vez las sesiones de Django, las cookies firmadas de Rails y los códigos MFA pendientes de ms01. Usar un solo secreto para todo fue decisión del equipo (25-oct): si se filtra uno, se filtran todos.
 - Acceso: la misma identidad de máquina de `bases_datos` (rol `member` del proyecto) lee `/compartidos` y `/msNN`. Para ejecutar a mano sin ella: `INFISICAL_TOKEN=$(infisical user get token --plain) ansible-playbook sitio.yml --tags secretos …`.
+
+### Observabilidad (rol `observabilidad`)
+
+Proyecto de Compose propio (`acciones-ud-observabilidad`, en `/srv/acciones-ud/observabilidad`) con su red interna; ningún ms# entra en ella.
+
+| ID | Contenedor | Imagen | Memoria | Qué hace |
+|---|---|---|---|---|
+| inf03 | `acciones-ud-inf03` | `grafana/alloy:v1.21.3` | 192 MB | Lee los logs de **todos** los contenedores por el socket de Docker y las métricas del host (exportador `unix`) y de cada contenedor (`cadvisor`). Etiquetas: `servicio` (`ms03`, `db01`, `inf02`…), `contenedor`, `proyecto` y, en los logs, `nivel`. Volumen db17 `alloy_data`. |
+| db07 | `acciones-ud-db07` | `grafana/loki:3.7.9` | 256 MB | Logs, retención de 7 días (compactor). Volumen db13 `loki_data`. |
+| db18 | `acciones-ud-db18` | `prom/prometheus:v3.15.1` | 256 MB | Métricas por *remote write*, retención de 7 días o 1 GB. Volumen db19 `prometheus_data`. |
+| inf06 | `acciones-ud-inf06` | `grafana/grafana:13.2.5` | 192 MB | Interfaz en `127.0.0.1:3000`, publicada por Nginx **solo** en `http://<IP>/grafana/`; por el dominio no existe. Fuentes de datos y dashboards versionados aquí (`files/grafana/`). Volumen db20 `grafana_data`. |
+
+- **Dashboards** (carpeta "Acciones UD"):
+  - *Contenedores*: CPU, memoria frente al `mem_limit`, red y OOM por servicio; es la página de inicio.
+  - *Host (VPS)*: CPU, RAM, swap, disco, red y carga.
+  - *Logs*: volumen y errores por servicio, más el visor filtrable por servicio, nivel y texto.
+
+  Se editan en el repositorio, no en la interfaz.
+- **Acceso:** usuario `admin`, con la contraseña `GRAFANA_ADMIN_PASSWORD` de Infisical `prod` `/inf06` (16 caracteres o más; si falta, el rol se detiene). En cada ejecución, el rol comprueba esa contraseña contra la API de Grafana y la aplica si no entra. Así, un cambio en Infisical llega solo.
+- **Privilegios de Alloy:** socket de Docker, `/proc`, `/sys`, `/`, `/var/lib/docker` en solo lectura y `pid: host`, que necesita cadvisor para la red de cada contenedor. El socket da control sobre Docker aunque se monte `:ro`; por eso Alloy no publica puertos.
+- **Riesgo aceptado:** la IP no tiene certificado, así que el login de Grafana viaja por HTTP sin cifrar. Nginx limita `/grafana/login` (zona `acciones_auth`) y Grafana bloquea por intentos fallidos. Alternativa más segura: un túnel SSH a `127.0.0.1:3000`.
+- `nginx_grafana: false` quita `/grafana/` de Nginx.
 
 ### Calidad y pruebas
 
