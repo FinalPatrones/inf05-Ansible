@@ -11,6 +11,7 @@ Estados: `[ ]` pendiente · `[~]` en curso · `[x]` hecho (con fecha).
 - [x] 25-oct · Rol `secretos_servicios`: `msNN.env` desde Infisical (`SECRET_APP` compartido + `/msNN`) y recreación de los servicios afectados.
 - [x] 25-oct · `Makefile` y workflow `calidad.yml` (yamllint + ansible-lint + pruebas) en los PR hacia `main`.
 - [x] 26-oct · `DOMINIO_PUBLICO` desde Infisical en el `server_name` (rol `infisical_compartidos`).
+- [x] 02-nov · `/ms03` en Infisical (Alpaca por referencia a `/ms05`) y prueba de integración corregida: la aserción de ms03 ya fallaba por las variables nuevas de `/compartidos`. Apunte `2026-11-02-secretos-ms03-alpaca.md`.
 
 ## Pendiente
 

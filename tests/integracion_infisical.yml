@@ -49,7 +49,7 @@
         that:
           - prueba_claves | dict2items | map(attribute='value') | map('select', 'equalto', 'SECRET_APP') | map('list') | map('length') | unique == [1]
           - "'MS01_MFA_PIMIENTA' in prueba_claves.ms01"
-          - prueba_claves.ms03 == ['SECRET_APP']
+          - prueba_claves.ms03 | intersect(['ALPACA_AUTH_URL', 'ALPACA_CLIENT_ID', 'ALPACA_CLIENT_SECRET', 'ALPACA_DATA_URL']) | length == 4
           - prueba_claves.ms05 | intersect(['ALPACA_BASE_URL', 'ALPACA_CLIENT_ID', 'ALPACA_CLIENT_SECRET', 'DJANGO_SECRET_KEY']) | length == 4
           - prueba_claves.ms08 | intersect(['TWILIO_ACCOUNT_SID', 'TWILIO_AUTH_TOKEN']) | length == 2
           - "'SECRET_KEY_BASE' in prueba_claves.ms11"
