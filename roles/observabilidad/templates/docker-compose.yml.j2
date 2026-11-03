@@ -6,7 +6,8 @@
 #   db07  Loki       guarda los logs (volumen db13 loki_data).
 #   db18  Prometheus guarda las métricas, recibidas por remote write (volumen db19).
 #   inf06 Grafana    los muestra (volumen db20); solo en 127.0.0.1, Nginx lo publica
-#                    en /grafana/ del server de la IP, nunca por el dominio.
+#                    en /grafana/ del server de la IP, nunca por el dominio. Solo existe
+#                    si GRAFANA_ACTIVO (Infisical /compartidos) no es false.
 # La contraseña del administrador llega por env_file desde {{ obs_config_dir }}/inf06.env (0600).
 
 name: {{ obs_proyecto }}
@@ -93,6 +94,7 @@ services:
       db07: { condition: service_started }
       db18: { condition: service_healthy }
 
+{% if obs_grafana_activo %}
   inf06:
     <<: *base
     image: {{ obs_grafana_imagen }}
@@ -130,6 +132,7 @@ services:
     depends_on:
       db07: { condition: service_started }
       db18: { condition: service_healthy }
+{% endif %}
 
 networks:
   observabilidad:

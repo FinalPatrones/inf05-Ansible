@@ -30,5 +30,6 @@ nginx_docs_ocultar_en_ip: "{{ (infisical_compartidos | default({})).DOCS_OCULTAR
 # Sin dominio (DOMINIO_PUBLICO vacío o una IP) el server principal es el de la IP.
 nginx_ip_es_principal: "{{ nginx_server_name in ['', nginx_ip_publica] or nginx_server_name is match('^[0-9.:]*$') }}"
 # Grafana (inf06, rol observabilidad) en /grafana/, solo en el server de la IP, nunca por el dominio.
-nginx_grafana: true
+# Infisical prod /compartidos/GRAFANA_ACTIVO=false lo apaga (y quita esta ruta); si no existe, está activo.
+nginx_grafana: "{{ (infisical_compartidos | default({})).GRAFANA_ACTIVO | default('true') | bool }}"
 nginx_grafana_puerto: 3000

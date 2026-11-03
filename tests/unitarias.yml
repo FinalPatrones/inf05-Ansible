@@ -311,3 +311,39 @@
               - "'location ^~ /grafana/' not in servidor"
               - "'127.0.0.1:3000' not in servidor"
             quiet: true
+
+    - name: GRAFANA_ACTIVO en Infisical apaga y prende Grafana
+      vars:
+        nginx_ip_publica: 51.161.102.40
+        nginx_tls: true
+      block:
+        - name: Con GRAFANA_ACTIVO en false no hay ruta /grafana/
+          vars:
+            infisical_compartidos: { DOMINIO_PUBLICO: accionesud.online, GRAFANA_ACTIVO: "false" }
+          ansible.builtin.assert:
+            that:
+              - not nginx_grafana | bool
+              - "'location ^~ /grafana/' not in servidor"
+              # La documentación sigue publicada por la IP.
+              - "'include snippets/acciones-ud-docs.conf;' in servidor"
+            quiet: true
+
+        - name: Con GRAFANA_ACTIVO en false y la documentación oculta no queda server de la IP
+          vars:
+            infisical_compartidos: { DOMINIO_PUBLICO: accionesud.online, GRAFANA_ACTIVO: "False", DOCS_OCULTAR_EN_IP: "true" }
+          ansible.builtin.assert:
+            that:
+              - "'server_name 51.161.102.40;' not in servidor"
+            quiet: true
+
+        - name: Con GRAFANA_ACTIVO en true o sin definir está publicada
+          vars:
+            infisical_compartidos: "{{ item }}"
+          ansible.builtin.assert:
+            that:
+              - nginx_grafana | bool
+              - "'location ^~ /grafana/ {' in servidor"
+            quiet: true
+          loop:
+            - { DOMINIO_PUBLICO: accionesud.online, GRAFANA_ACTIVO: "true" }
+            - { DOMINIO_PUBLICO: accionesud.online }

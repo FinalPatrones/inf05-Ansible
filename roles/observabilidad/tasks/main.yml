@@ -16,6 +16,7 @@
   register: obs_infisical
   check_mode: false
   no_log: true
+  when: obs_grafana_activo
 
 - name: Exigir la contraseña del administrador de Grafana
   ansible.builtin.assert:
@@ -24,12 +25,14 @@
       | default('') | length >= 16
     fail_msg: "Falta GRAFANA_ADMIN_PASSWORD (16 caracteres o más) en Infisical {{ infisical_entorno }} {{ obs_infisical_ruta }}."
     quiet: true
+  when: obs_grafana_activo
 
 - name: Guardar la contraseña de Grafana
   ansible.builtin.set_fact:
     obs_grafana_clave: >-
       {{ (obs_infisical.json.secrets | items2dict(key_name='secretKey', value_name='secretValue')).GRAFANA_ADMIN_PASSWORD }}
   no_log: true
+  when: obs_grafana_activo
 
 - name: Crear las carpetas del stack
   ansible.builtin.file:
@@ -50,6 +53,7 @@
     group: "{{ usuario_servicio }}"
     mode: "0600"
   no_log: true
+  when: obs_grafana_activo
 
 # --- Configuración --------------------------------------------------------------
 # Deben existir antes de levantar los contenedores: Docker crea una carpeta si el
@@ -86,6 +90,7 @@
     group: "{{ usuario_servicio }}"
     mode: "u=rwX,g=rX,o=rX"
   register: obs_grafana_archivos
+  when: obs_grafana_activo
 
 - name: Instalar el compose de la observabilidad
   ansible.builtin.template:
@@ -106,6 +111,8 @@
     pull: missing
     wait: true
     wait_timeout: "{{ obs_espera_segundos }}"
+    # Con GRAFANA_ACTIVO=false, inf06 sale del compose y se elimina su contenedor.
+    remove_orphans: true
   register: obs_levantado
   # En --check el compose todavía no existe en un servidor nuevo.
   when: not (ansible_check_mode and obs_compose is changed)
@@ -118,7 +125,9 @@
   retries: 30
   delay: 5
   changed_when: false
-  when: not ansible_check_mode
+  when:
+    - not ansible_check_mode
+    - obs_grafana_activo
 
 # La configuración va por bind mount y solo se lee al arrancar: si cambió y el
 # contenedor no se recreó, se reinicia. Alloy y Grafana recargan solos sus archivos,
@@ -152,7 +161,9 @@
   until: obs_grafana_login.status in [200, 401]
   retries: 12
   delay: 5
-  when: not ansible_check_mode
+  when:
+    - not ansible_check_mode
+    - obs_grafana_activo
   no_log: true
 
 - name: Aplicar la contraseña del administrador de Grafana
@@ -162,6 +173,7 @@
     stdin_add_newline: false
   when:
     - not ansible_check_mode
+    - obs_grafana_activo
     - obs_grafana_login.status == 401
   changed_when: true
   no_log: true
