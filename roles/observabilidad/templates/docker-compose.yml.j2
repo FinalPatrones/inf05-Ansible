@@ -11,6 +11,9 @@
 
 name: {{ obs_proyecto }}
 
+# memswap_limit = mem_limit: sin swap. Con swap, un contenedor en su tope se queda
+# paginando y arrastra a toda la VPS (pasó con Grafana y Alloy el 3 nov); sin swap,
+# Docker lo reinicia y el panel de OOM lo muestra.
 x-base: &base
   restart: unless-stopped
   networks: [observabilidad]
@@ -27,6 +30,7 @@ services:
     container_name: acciones-ud-db07
     hostname: db07
     mem_limit: {{ obs_loki_memoria }}
+    memswap_limit: {{ obs_loki_memoria }}
     command: ["-config.file=/etc/loki/loki.yaml"]
     volumes:
       - loki_data:/loki
@@ -40,6 +44,7 @@ services:
     container_name: acciones-ud-db18
     hostname: db18
     mem_limit: {{ obs_prometheus_memoria }}
+    memswap_limit: {{ obs_prometheus_memoria }}
     command:
       - --config.file=/etc/prometheus/prometheus.yml
       - --storage.tsdb.path=/prometheus
@@ -62,6 +67,7 @@ services:
     container_name: acciones-ud-inf03
     hostname: inf03
     mem_limit: {{ obs_alloy_memoria }}
+    memswap_limit: {{ obs_alloy_memoria }}
     # cadvisor lee la red de cada contenedor en /proc/<pid>/net de su proceso: hace
     # falta ver los PID del host. No suma permisos frente al socket de Docker.
     pid: host
@@ -93,6 +99,7 @@ services:
     container_name: acciones-ud-inf06
     hostname: inf06
     mem_limit: {{ obs_grafana_memoria }}
+    memswap_limit: {{ obs_grafana_memoria }}
     env_file: [{{ obs_config_dir }}/inf06.env]
     environment:
       GF_SERVER_ROOT_URL: "{{ obs_grafana_url }}"
@@ -117,7 +124,9 @@ services:
       interval: 15s
       timeout: 5s
       retries: 20
-      start_period: 30s
+      # El primer arranque (migraciones de la base) tardó 8 min en la VPS: los fallos
+      # durante este tiempo no cuentan.
+      start_period: 600s
     depends_on:
       db07: { condition: service_started }
       db18: { condition: service_healthy }

@@ -13,6 +13,7 @@ Estados: `[ ]` pendiente · `[~]` en curso · `[x]` hecho (con fecha).
 - [x] 26-oct · `DOMINIO_PUBLICO` desde Infisical en el `server_name` (rol `infisical_compartidos`).
 - [x] 02-nov · `/ms03` en Infisical (Alpaca por referencia a `/ms05`) y prueba de integración corregida: la aserción de ms03 ya fallaba por las variables nuevas de `/compartidos`. Apunte `2026-11-02-secretos-ms03-alpaca.md`.
 - [x] 03-nov · Rol `observabilidad`: inf03 Alloy (logs de Docker y métricas del host y de los contenedores) → db07 Loki y db18 Prometheus → inf06 Grafana con 3 dashboards, solo por la IP en `/grafana/`. Apunte `2026-11-03-observabilidad.md`.
+- [x] 03-nov · Grafana con 320 MB, `start_period` de 10 min y espera de 15 min: el primer despliegue falló porque con 192 MB tardó 8 min en arrancar. Apunte `2026-11-03-arranque-lento-grafana.md`.
 
 ## Pendiente
 
@@ -23,3 +24,4 @@ Estados: `[ ]` pendiente · `[~]` en curso · `[x]` hecho (con fecha).
 - [ ] Reutilizar el inicio de sesión de Infisical entre `bases_datos` y `secretos_servicios` (hoy cada rol inicia su propia sesión).
 - [x] 03-nov · Infisical `prod` `/inf06`: `GRAFANA_ADMIN_PASSWORD` creada (31 caracteres).
 - [ ] Alertas de Grafana (memoria del host, OOM, contenedor caído, errores por servicio) con un canal de aviso.
+- [ ] Ajustar los topes de la observabilidad con lo que muestre el panel "Memoria frente a su mem_limit" tras unos días en la VPS.
