@@ -36,6 +36,11 @@ obs_grafana_memoria: 512m
 # de su base) fue de 8 min en la VPS.
 obs_espera_segundos: 900
 
+# Infisical prod /compartidos/GRAFANA_ACTIVO=false apaga inf06 (consume CPU y RAM aunque nadie
+# lo mire); true o sin definir lo levanta. Loki, Prometheus y Alloy siguen recolectando y
+# el volumen db20 (usuarios, preferencias) se conserva.
+obs_grafana_activo: "{{ (infisical_compartidos | default({})).GRAFANA_ACTIVO | default('true') | bool }}"
+
 # Grafana: solo en 127.0.0.1; Nginx lo publica en /grafana/ del server de la IP.
 obs_grafana_puerto: 3000
 obs_grafana_url: "http://{{ ansible_host | default('localhost') }}/grafana/"
