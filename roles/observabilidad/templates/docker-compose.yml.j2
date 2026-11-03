@@ -1,0 +1,138 @@
+# {{ ansible_managed }} — FinalPatrones/inf05-Ansible, rol observabilidad.
+#
+# Logs centralizados y métricas de Acciones UD:
+#   inf03 Alloy      recoge los logs de todos los contenedores (socket de Docker) y las
+#                    métricas del host (exportador unix) y de cada contenedor (cadvisor).
+#   db07  Loki       guarda los logs (volumen db13 loki_data).
+#   db18  Prometheus guarda las métricas, recibidas por remote write (volumen db19).
+#   inf06 Grafana    los muestra (volumen db20); solo en 127.0.0.1, Nginx lo publica
+#                    en /grafana/ del server de la IP, nunca por el dominio.
+# La contraseña del administrador llega por env_file desde {{ obs_config_dir }}/inf06.env (0600).
+
+name: {{ obs_proyecto }}
+
+x-base: &base
+  restart: unless-stopped
+  networks: [observabilidad]
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "3"
+
+services:
+  db07:
+    <<: *base
+    image: {{ obs_loki_imagen }}
+    container_name: acciones-ud-db07
+    hostname: db07
+    mem_limit: {{ obs_loki_memoria }}
+    command: ["-config.file=/etc/loki/loki.yaml"]
+    volumes:
+      - loki_data:/loki
+      - {{ obs_dir }}/loki.yaml:/etc/loki/loki.yaml:ro
+    # La imagen de Loki no trae shell ni wget: sin healthcheck. El rol comprueba
+    # GET /ready desde inf06 después de levantar el stack.
+
+  db18:
+    <<: *base
+    image: {{ obs_prometheus_imagen }}
+    container_name: acciones-ud-db18
+    hostname: db18
+    mem_limit: {{ obs_prometheus_memoria }}
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time={{ obs_retencion_horas }}h
+      - --storage.tsdb.retention.size={{ obs_prometheus_retencion_tamano }}
+      - --web.enable-remote-write-receiver
+    volumes:
+      - prometheus_data:/prometheus
+      - {{ obs_dir }}/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:9090/-/ready"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+
+  inf03:
+    <<: *base
+    image: {{ obs_alloy_imagen }}
+    container_name: acciones-ud-inf03
+    hostname: inf03
+    mem_limit: {{ obs_alloy_memoria }}
+    # cadvisor lee la red de cada contenedor en /proc/<pid>/net de su proceso: hace
+    # falta ver los PID del host. No suma permisos frente al socket de Docker.
+    pid: host
+    command:
+      - run
+      - --storage.path=/var/lib/alloy/data
+      - --server.http.listen-addr=0.0.0.0:12345
+      - /etc/alloy/config.alloy
+    # Lectura: socket de Docker (descubrir contenedores y leer sus logs), /proc, /sys y
+    # la raíz del host (métricas). El socket da control sobre Docker aunque se monte
+    # :ro; por eso Alloy no publica puertos y vive en una red sin otros servicios.
+    volumes:
+      - alloy_data:/var/lib/alloy/data
+      - {{ obs_dir }}/config.alloy:/etc/alloy/config.alloy:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - /proc:/host/proc:ro
+      - /sys:/sys:ro
+      - /:/host/root:ro,rslave
+      # cadvisor identifica la capa de cada contenedor; diskstats lee los nombres de los discos.
+      - /var/lib/docker:/var/lib/docker:ro
+      - /run/udev/data:/run/udev/data:ro
+    depends_on:
+      db07: { condition: service_started }
+      db18: { condition: service_healthy }
+
+  inf06:
+    <<: *base
+    image: {{ obs_grafana_imagen }}
+    container_name: acciones-ud-inf06
+    hostname: inf06
+    mem_limit: {{ obs_grafana_memoria }}
+    env_file: [{{ obs_config_dir }}/inf06.env]
+    environment:
+      GF_SERVER_ROOT_URL: "{{ obs_grafana_url }}"
+      GF_SERVER_SERVE_FROM_SUB_PATH: "true"
+      GF_SECURITY_ADMIN_USER: admin
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_NEWS_NEWS_FEED_ENABLED: "false"
+      # Sin plugins descargados al arrancar: menos memoria y no depende de internet.
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/dashboards/contenedores.json
+    ports: ["127.0.0.1:{{ obs_grafana_puerto }}:3000"]
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - {{ obs_dir }}/grafana/provisioning:/etc/grafana/provisioning:ro
+      - {{ obs_dir }}/grafana/dashboards:/etc/grafana/dashboards:ro
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:3000/api/health | grep -q ok"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+    depends_on:
+      db07: { condition: service_started }
+      db18: { condition: service_healthy }
+
+networks:
+  observabilidad:
+    name: {{ obs_red }}
+
+# db13, db17, db19 y db20 del catálogo.
+volumes:
+  loki_data:
+    name: loki_data
+  alloy_data:
+    name: alloy_data
+  prometheus_data:
+    name: prometheus_data
+  grafana_data:
+    name: grafana_data

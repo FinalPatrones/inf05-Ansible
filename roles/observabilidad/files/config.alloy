@@ -1,0 +1,113 @@
+// inf03 Grafana Alloy — FinalPatrones/inf05-Ansible, rol observabilidad.
+// Logs de todos los contenedores → db07 Loki. Métricas del host y de cada
+// contenedor → db18 Prometheus (remote write).
+
+// ---------- Logs ------------------------------------------------------------
+
+discovery.docker "contenedores" {
+  host             = "unix:///var/run/docker.sock"
+  refresh_interval = "15s"
+}
+
+// Etiquetas pocas y estables: servicio (ms03, db01, inf02…), contenedor y proyecto de Compose.
+discovery.relabel "logs" {
+  targets = []
+
+  rule {
+    source_labels = ["__meta_docker_container_name"]
+    regex         = "/(.*)"
+    target_label  = "contenedor"
+  }
+  rule {
+    source_labels = ["__meta_docker_container_name"]
+    regex         = "/acciones-ud-(.*)"
+    target_label  = "servicio"
+  }
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_project"]
+    target_label  = "proyecto"
+  }
+}
+
+loki.source.docker "contenedores" {
+  host          = "unix:///var/run/docker.sock"
+  targets       = discovery.docker.contenedores.targets
+  relabel_rules = discovery.relabel.logs.rules
+  forward_to    = [loki.process.nivel.receiver]
+}
+
+// Nivel del mensaje (error, warn, info, debug…) como etiqueta, para filtrar y contar
+// errores por servicio. Cada framework lo escribe distinto; se toma la primera palabra
+// de nivel que aparezca. "warning" queda como "warn".
+loki.process "nivel" {
+  stage.regex {
+    expression = "(?i)\\b(?P<nivel>error|warn|warning|info|debug|fatal|critical)\\b"
+  }
+  stage.template {
+    source   = "nivel"
+    template = "{{ TrimSuffix (ToLower .Value) \"ing\" }}"
+  }
+  stage.labels {
+    values = { nivel = "" }
+  }
+  forward_to = [loki.write.db07.receiver]
+}
+
+loki.write "db07" {
+  endpoint {
+    url = "http://db07:3100/loki/api/v1/push"
+  }
+}
+
+// ---------- Métricas --------------------------------------------------------
+
+// Host: CPU, memoria, swap, disco, red y carga (/proc, /sys y / del host montados).
+prometheus.exporter.unix "host" {
+  procfs_path = "/host/proc"
+  sysfs_path  = "/sys"
+  rootfs_path = "/host/root"
+
+  filesystem {
+    mount_points_exclude = "^/(dev|proc|run|sys|var/lib/docker/.+|var/lib/containerd/.+|snap/.+)($|/)"
+    fs_types_exclude     = "^(autofs|binfmt_misc|bpf|cgroup2?|configfs|debugfs|devpts|devtmpfs|fusectl|hugetlbfs|iso9660|mqueue|nsfs|overlay|proc|procfs|pstore|rpc_pipefs|securityfs|selinuxfs|squashfs|sysfs|tracefs|tmpfs)$"
+  }
+}
+
+// Contenedores: CPU, memoria, red y OOM por contenedor. Sin las etiquetas de Docker
+// (store_container_labels) para que la cardinalidad no crezca.
+prometheus.exporter.cadvisor "contenedores" {
+  docker_host            = "unix:///var/run/docker.sock"
+  docker_only            = true
+  store_container_labels = false
+  storage_duration       = "2m"
+}
+
+prometheus.scrape "host" {
+  targets         = prometheus.exporter.unix.host.targets
+  scrape_interval = "30s"
+  job_name        = "host"
+  forward_to      = [prometheus.remote_write.db18.receiver]
+}
+
+prometheus.scrape "contenedores" {
+  targets         = prometheus.exporter.cadvisor.contenedores.targets
+  scrape_interval = "30s"
+  job_name        = "contenedores"
+  forward_to      = [prometheus.relabel.contenedores.receiver]
+}
+
+// servicio = nombre del contenedor sin "acciones-ud-" (igual que en los logs).
+prometheus.relabel "contenedores" {
+  rule {
+    source_labels = ["name"]
+    regex         = "acciones-ud-(.*)"
+    target_label  = "servicio"
+  }
+  forward_to = [prometheus.remote_write.db18.receiver]
+}
+
+prometheus.remote_write "db18" {
+  endpoint {
+    url = "http://db18:9090/api/v1/write"
+  }
+}

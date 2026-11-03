@@ -236,6 +236,8 @@
           vars:
             infisical_compartidos: { DOMINIO_PUBLICO: accionesud.online, DOCS_OCULTAR_EN_IP: "true" }
             nginx_tls: true
+            # Sin documentación ni Grafana no queda nada que publicar por la IP.
+            nginx_grafana: false
           ansible.builtin.assert:
             that:
               - "'acciones-ud-docs.conf' not in servidor"
@@ -256,4 +258,56 @@
           ansible.builtin.assert:
             that:
               - "'include snippets/acciones-ud-docs.conf;' in servidor"
+            quiet: true
+
+    - name: Grafana (inf06) solo por la IP
+      vars:
+        nginx_ip_publica: 51.161.102.40
+      block:
+        - name: Con dominio y certificado, en el server de la IP y no en el del dominio
+          vars:
+            infisical_compartidos: { DOMINIO_PUBLICO: accionesud.online }
+            nginx_tls: true
+            servidor_ip: "{{ servidor | regex_search('server \\{[^}]*server_name 51.161.102.40;[\\s\\S]*?\\n\\}') }}"
+            servidor_dominio: "{{ servidor | regex_search('server \\{\\n\\tlisten 443 ssl default_server;[\\s\\S]*?\\n\\}\\n?$') }}"
+          ansible.builtin.assert:
+            that:
+              - "'location ^~ /grafana/ {' in servidor_ip"
+              - "'proxy_pass http://127.0.0.1:3000;' in servidor_ip"
+              - "'location = /grafana/login {' in servidor_ip"
+              - "'location ^~ /grafana/api/live/ {' in servidor_ip"
+              - servidor_dominio | length > 0
+              - "'grafana' not in servidor_dominio"
+              - servidor | regex_findall('location \\^~ /grafana/ \\{') | length == 1
+            quiet: true
+
+        - name: Con la documentación oculta sigue el server de la IP para Grafana
+          vars:
+            infisical_compartidos: { DOMINIO_PUBLICO: accionesud.online, DOCS_OCULTAR_EN_IP: "true" }
+            nginx_tls: true
+          ansible.builtin.assert:
+            that:
+              - "'server_name 51.161.102.40;' in servidor"
+              - "'location ^~ /grafana/ {' in servidor"
+              - "'acciones-ud-docs.conf' not in servidor"
+            quiet: true
+
+        - name: Sin dominio, en el server principal
+          vars:
+            infisical_compartidos: { DOMINIO_PUBLICO: 51.161.102.40 }
+          ansible.builtin.assert:
+            that:
+              - "'server_name 51.161.102.40;' not in servidor"
+              - servidor | regex_findall('location \\^~ /grafana/ \\{') | length == 1
+            quiet: true
+
+        - name: Con nginx_grafana en false no se publica
+          vars:
+            infisical_compartidos: { DOMINIO_PUBLICO: accionesud.online }
+            nginx_tls: true
+            nginx_grafana: false
+          ansible.builtin.assert:
+            that:
+              - "'location ^~ /grafana/' not in servidor"
+              - "'127.0.0.1:3000' not in servidor"
             quiet: true

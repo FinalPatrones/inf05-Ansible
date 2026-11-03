@@ -1,0 +1,20 @@
+# inf06 Grafana — fuentes de datos (rol observabilidad de inf05). uid fijos: los usan los dashboards.
+apiVersion: 1
+datasources:
+  - name: Prometheus
+    uid: prometheus
+    type: prometheus
+    access: proxy
+    url: http://db18:9090
+    isDefault: true
+    editable: false
+    jsonData:
+      timeInterval: 30s
+  - name: Loki
+    uid: loki
+    type: loki
+    access: proxy
+    url: http://db07:3100
+    editable: false
+    jsonData:
+      maxLines: 1000

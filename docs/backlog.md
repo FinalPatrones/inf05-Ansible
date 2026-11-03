@@ -12,6 +12,7 @@ Estados: `[ ]` pendiente · `[~]` en curso · `[x]` hecho (con fecha).
 - [x] 25-oct · `Makefile` y workflow `calidad.yml` (yamllint + ansible-lint + pruebas) en los PR hacia `main`.
 - [x] 26-oct · `DOMINIO_PUBLICO` desde Infisical en el `server_name` (rol `infisical_compartidos`).
 - [x] 02-nov · `/ms03` en Infisical (Alpaca por referencia a `/ms05`) y prueba de integración corregida: la aserción de ms03 ya fallaba por las variables nuevas de `/compartidos`. Apunte `2026-11-02-secretos-ms03-alpaca.md`.
+- [x] 03-nov · Rol `observabilidad`: inf03 Alloy (logs de Docker y métricas del host y de los contenedores) → db07 Loki y db18 Prometheus → inf06 Grafana con 3 dashboards, solo por la IP en `/grafana/`. Apunte `2026-11-03-observabilidad.md`.
 
 ## Pendiente
 
@@ -20,3 +21,5 @@ Estados: `[ ]` pendiente · `[~]` en curso · `[x]` hecho (con fecha).
 - [~] TLS con Let's Encrypt para `accionesud.online` (rol `nginx`, 26-oct). Falta: registro A en OVH hacia la VPS, `DOMINIO_PUBLICO=accionesud.online` en Infisical y ejecutar el workflow.
 - [ ] db02 (réplica) y respaldos de db01/db03 hacia db16.
 - [ ] Reutilizar el inicio de sesión de Infisical entre `bases_datos` y `secretos_servicios` (hoy cada rol inicia su propia sesión).
+- [x] 03-nov · Infisical `prod` `/inf06`: `GRAFANA_ADMIN_PASSWORD` creada (31 caracteres).
+- [ ] Alertas de Grafana (memoria del host, OOM, contenedor caído, errores por servicio) con un canal de aviso.
