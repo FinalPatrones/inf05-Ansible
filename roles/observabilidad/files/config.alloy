@@ -73,13 +73,16 @@ prometheus.exporter.unix "host" {
   }
 }
 
-// Contenedores: CPU, memoria, red y OOM por contenedor. Sin las etiquetas de Docker
+// Contenedores: CPU, memoria, red y OOM por contenedor; es lo que usan los dashboards.
+// enabled_metrics deja fuera disk/diskIO: calcular el uso de disco de cada capa recorre
+// /var/lib/docker y en la VPS disparó la CPU del kernel. Sin las etiquetas de Docker
 // (store_container_labels) para que la cardinalidad no crezca.
 prometheus.exporter.cadvisor "contenedores" {
   docker_host            = "unix:///var/run/docker.sock"
   docker_only            = true
   store_container_labels = false
   storage_duration       = "2m"
+  enabled_metrics        = ["cpu", "memory", "network", "oom_event"]
 }
 
 prometheus.scrape "host" {
