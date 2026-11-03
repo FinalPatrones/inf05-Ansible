@@ -23,11 +23,16 @@ obs_retencion_horas: 168
 obs_prometheus_retencion_tamano: 1GB
 obs_intervalo_metricas: 30s
 
-# Límites de memoria (VPS de 4 GB con los ms#, las bases e Infisical).
+# Topes de memoria (VPS de 4 GB con los ms#, las bases e Infisical); no son reservas.
+# Grafana 13 necesita más de 192 MB: con ese tope y la VPS en swap tardó 8 min en arrancar.
 obs_loki_memoria: 256m
 obs_prometheus_memoria: 256m
 obs_alloy_memoria: 192m
-obs_grafana_memoria: 192m
+obs_grafana_memoria: 320m
+
+# Espera máxima a que el stack esté sano. El primer arranque de Grafana (migraciones
+# de su base) fue de 8 min en la VPS.
+obs_espera_segundos: 900
 
 # Grafana: solo en 127.0.0.1; Nginx lo publica en /grafana/ del server de la IP.
 obs_grafana_puerto: 3000

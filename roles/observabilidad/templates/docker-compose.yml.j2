@@ -117,7 +117,9 @@ services:
       interval: 15s
       timeout: 5s
       retries: 20
-      start_period: 30s
+      # El primer arranque (migraciones de la base) tardó 8 min en la VPS: los fallos
+      # durante este tiempo no cuentan.
+      start_period: 600s
     depends_on:
       db07: { condition: service_started }
       db18: { condition: service_healthy }
