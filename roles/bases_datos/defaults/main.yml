@@ -89,7 +89,7 @@ inf02_consumidores:
     ms01: [UsuarioRestringido, RestriccionLevantada, SuscripcionActivada, SuscripcionCancelada, CuentaBrokerCreada]
     ms04: [OrdenEjecutada, OrdenEjecucionParcial, OrdenRechazada, MercadoAbierto, MercadoCerrado,
            HorarioMercadoCambiado, OrdenFirmada, UsuarioEstadoCambiado, UsuarioRestringido, RestriccionLevantada]
-    ms05: [OrdenLista, UsuarioRegistrado]
+    ms05: [OrdenLista, UsuarioRegistrado, FondosDepositados, FondosRetirados]
     ms06: [OrdenEjecutada, OrdenEjecucionParcial, OrdenCancelada, OrdenRechazada]
   soporte:
     ms07: [SuscripcionActivada, SuscripcionCancelada]
