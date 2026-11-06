@@ -6,6 +6,7 @@ Estados: `[ ]` pendiente · `[~]` en curso · `[x]` hecho (con fecha).
 
 ## Hecho
 
+- [x] 05-nov · `secretos_servicios` escribe `frontend.env` solo con `secretos_publicos_frontend`, nunca con `SECRET_APP`. Apunte `2026-11-05-frontend-env.md`.
 - [x] 28-oct · Corregido el modo del workflow: "Run workflow → aplicar" corría con `--check` (`MODO: true` por la prioridad de `&&` sobre `||`).
 - [x] 27-oct · Server de la IP pública con la documentación OpenAPI (`snippets/acciones-ud-docs.conf`); el dominio no la publica. `DOCS_OCULTAR_EN_IP` (Infisical `/compartidos`) la oculta.
 - [x] 25-oct · Rol `secretos_servicios`: `msNN.env` desde Infisical (`SECRET_APP` compartido + `/msNN`) y recreación de los servicios afectados.

@@ -16,7 +16,12 @@
     secretos_servicios: [ms01, ms02, ms08, ms11]
     secretos_leidos:
       results:
-        - { item: /compartidos, status: 200, json: { secrets: [{ secretKey: SECRET_APP, secretValue: "compartido$x" }] } }
+        - item: /compartidos
+          status: 200
+          json:
+            secrets:
+              - { secretKey: SECRET_APP, secretValue: "compartido$x" }
+              - { secretKey: TELEGRAM_ACTIVO, secretValue: "true" }
         - { item: /ms01, status: 404, json: { message: no existe } }
         - { item: /ms02, status: 200, json: { secrets: [] } }
         - item: /ms08
@@ -40,14 +45,17 @@
       ansible.builtin.assert:
         that:
           # Todos reciben el secreto compartido.
-          - secretos_por_servicio | dict2items | map(attribute='value.SECRET_APP') | unique == ['compartido$x']
+          - secretos_por_servicio | dict2items | rejectattr('key', 'eq', 'frontend') | map(attribute='value.SECRET_APP') | unique == ['compartido$x']
+          # El frontend solo recibe lo público: nunca SECRET_APP.
+          - secretos_por_servicio.frontend | dict2items | map(attribute='key') | list == ['TELEGRAM_ACTIVO']
+          - secretos_por_servicio.frontend.TELEGRAM_ACTIVO == 'true'
           # Alias por framework.
           - secretos_por_servicio.ms01.MS01_MFA_PIMIENTA == 'compartido$x'
           - secretos_por_servicio.ms02.DJANGO_SECRET_KEY == 'compartido$x'
           # Sin carpeta propia (404) o vacía: solo compartidos y alias.
-          - secretos_por_servicio.ms01.keys() | sort == ['MS01_MFA_PIMIENTA', 'SECRET_APP']
+          - secretos_por_servicio.ms01.keys() | sort == ['MS01_MFA_PIMIENTA', 'SECRET_APP', 'TELEGRAM_ACTIVO']
           # Los propios se suman; ms08 no tiene alias.
-          - secretos_por_servicio.ms08 | dict2items | map(attribute='key') | sort == ['SECRET_APP', 'TWILIO_ACCOUNT_SID']
+          - secretos_por_servicio.ms08 | dict2items | map(attribute='key') | sort == ['SECRET_APP', 'TELEGRAM_ACTIVO', 'TWILIO_ACCOUNT_SID']
           - secretos_por_servicio.ms08.TWILIO_ACCOUNT_SID == 'AC123'
           # Un valor en /msNN gana sobre el alias.
           - secretos_por_servicio.ms11.SECRET_KEY_BASE == 'propio'
@@ -63,6 +71,18 @@
         src: "{{ secretos_config_dir }}/ms08.env"
       register: prueba_ms08
 
+    - name: Leer el archivo del frontend
+      ansible.builtin.slurp:
+        src: "{{ secretos_config_dir }}/frontend.env"
+      register: prueba_frontend
+
+    - name: Verificar que el frontend no recibe secretos
+      vars:
+        lineas: "{{ prueba_frontend.content | b64decode | split('\n') | reject('match', '^(#|$)') | list }}"
+      ansible.builtin.assert:
+        that: lineas == ["TELEGRAM_ACTIVO='true'"]
+        quiet: true
+
     - name: Revisar los permisos
       ansible.builtin.stat:
         path: "{{ secretos_config_dir }}/ms08.env"
@@ -74,7 +94,7 @@
       ansible.builtin.assert:
         that:
           # Comillas simples: Compose no interpola el $.
-          - lineas == ["SECRET_APP='compartido$x'", "TWILIO_ACCOUNT_SID='AC123'"]
+          - lineas == ["SECRET_APP='compartido$x'", "TELEGRAM_ACTIVO='true'", "TWILIO_ACCOUNT_SID='AC123'"]
           - prueba_stat.stat.mode == '0600'
         quiet: true
 
