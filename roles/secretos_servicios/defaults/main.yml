@@ -25,5 +25,9 @@ secretos_alias:
   ms11: { SECRET_KEY_BASE: SECRET_APP }
   ms12: { DJANGO_SECRET_KEY: SECRET_APP }
 
+# Lo único de /compartidos que recibe el contenedor del frontend (frontend.env). El
+# navegador puede ver estos valores: nunca agregar aquí SECRET_APP ni otro secreto.
+secretos_publicos_frontend: [TELEGRAM_ACTIVO]
+
 # Recrear el contenedor del servicio cuando cambia su archivo de secretos.
 secretos_recrear: true

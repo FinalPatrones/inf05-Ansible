@@ -26,5 +26,12 @@
       {%-   endfor -%}
       {%-   set _ = r.update({ms: compartidos | combine(alias, propios)}) -%}
       {%- endfor -%}
+      {%- set publicos = {} -%}
+      {%- for nombre in secretos_publicos_frontend -%}
+      {%-   if nombre in compartidos -%}
+      {%-     set _ = publicos.update({nombre: compartidos[nombre]}) -%}
+      {%-   endif -%}
+      {%- endfor -%}
+      {%- set _ = r.update({'frontend': publicos}) -%}
       {{ r }}
   no_log: true
