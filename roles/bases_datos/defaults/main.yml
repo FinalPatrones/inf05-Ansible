@@ -52,7 +52,7 @@ postgres_bases:
 # otra instancia, así que db02 es lógica y apunta a db01 (riesgo aceptado).
 # Si se monta una réplica por streaming, cambiar db02_host por su contenedor.
 db02_host: db01
-db02_clientes: [ms04]
+db02_clientes: [ms04, ms06]
 
 # db03: usuarios en la base admin con roles por base.
 mongo_usuarios:
