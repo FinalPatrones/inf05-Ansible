@@ -18,6 +18,8 @@ Estados: `[ ]` pendiente · `[~]` en curso · `[x]` hecho (con fecha).
 - [x] 03-nov · Observabilidad sin swap y con topes medidos (Grafana 512 MB, Alloy 256 MB), cadvisor con solo las métricas que se usan, `start_period` de 10 min y espera de 15 min. Con 192 MB, Grafana vivió en swap y saturó la VPS. Apunte `2026-11-03-arranque-lento-grafana.md`.
 - [x] 03-nov · `GRAFANA_ACTIVO` (Infisical `/compartidos`) apaga o prende Grafana sin perder sus datos; la recolección sigue. Apunte `2026-11-03-grafana-apagable.md`.
 
+- [x] 08-nov · ms08 en `redis_cache_clientes` (avisos en tiempo real vía ms13). Apunte `2026-11-08-ms08-redis-cache.md`.
+
 ## Pendiente
 
 - [ ] Primera aplicación en la VPS tras el merge: revisar en el `--check` del PR qué servicios se recrean. Los Django dejarán de usar la clave aleatoria de `instalar.sh` (se cierran sesiones, que hoy no existen).
