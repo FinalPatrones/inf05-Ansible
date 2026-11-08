@@ -104,7 +104,7 @@ inf02_consumidores:
     ms10: [UsuarioRegistrado, PreferenciasActualizadas, OrdenEstadoCambiado, OrdenEjecutada, OrdenEjecucionParcial,
            SaldoActualizado, PortafolioActualizado, ComisionLiquidada, SuscripcionActivada, SuscripcionCancelada, PagoFallido]
     ms12: [OrdenCreada]
-    ms13: [OrdenEstadoCambiado, SaldoActualizado, AlertaDisparada, UsuarioEstadoCambiado]
+    ms13: [OrdenEstadoCambiado, SaldoActualizado, PortafolioActualizado, AlertaDisparada, UsuarioEstadoCambiado]
 
 # Vhosts de cada servicio (los que publica o consume), calculado de las dos listas anteriores.
 inf02_vhosts_de: >-
