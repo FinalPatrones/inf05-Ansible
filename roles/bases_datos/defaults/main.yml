@@ -62,7 +62,8 @@ mongo_usuarios:
   - { ms: ms10, base: mdb_mercado, roles: [{ db: mdb_mercado, role: read }] }
 
 # Clientes de cada Redis (reciben la URL en su archivo de conexión).
-redis_cache_clientes: [ms02, ms03, ms06, ms07, ms13]
+# ms08 publica cada aviso nuevo en usuario.{id} para que ms13 lo entregue por /ws.
+redis_cache_clientes: [ms02, ms03, ms06, ms07, ms08, ms13]
 redis_state_clientes: [ms01, ms02, ms07, ms13]
 
 # --- inf02 RabbitMQ -----------------------------------------------------------
