@@ -200,5 +200,5 @@ Luego se hace push a `main` de `inf04-Despliegue` y de cada `msNN-*` para desple
 2. Registrar las llaves SSH de los cuatro integrantes en `ssh_llaves_autorizadas` y luego desactivar el acceso por contraseña.
 3. Cambiar la contraseña actual del usuario `ubuntu`.
 4. Apuntar el registro A de `accionesud.online` y `www` a `51.161.102.40` en OVH (hoy van a `213.186.33.5`, el estacionamiento de OVH) y no crear un registro AAAA que apunte a otro lado; hasta entonces no se emite el certificado.
-5. Completar las bases: db02 (réplica por streaming), respaldos diarios de db01 y db03 hacia db16 y su copia fuera de la VPS.
+5. Completar las bases: db02 hoy es lógica (`db02_host: db01`, misma base del servicio; la VPS no aguanta una réplica por streaming), respaldos diarios de db01 y db03 hacia db16 y su copia fuera de la VPS.
 6. inf02 está en la red `acciones-ud-datos`, no en `backend` como dice el catálogo, para que los ms# lo alcancen por la misma red que las bases; actualizar el catálogo o separarlo cuando exista la red `backend` compartida.

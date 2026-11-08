@@ -48,6 +48,12 @@ postgres_bases:
   - { ms: ms11, base: bd_suscripciones }
   - { ms: ms12, base: bd_asesoria }
 
+# db02 (lecturas pesadas). No hay réplica física: la VPS no tiene memoria para
+# otra instancia, así que db02 es lógica y apunta a db01 (riesgo aceptado).
+# Si se monta una réplica por streaming, cambiar db02_host por su contenedor.
+db02_host: db01
+db02_clientes: [ms04]
+
 # db03: usuarios en la base admin con roles por base.
 mongo_usuarios:
   - { ms: ms03, base: mdb_mercado, roles: [{ db: mdb_mercado, role: readWrite }] }
