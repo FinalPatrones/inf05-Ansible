@@ -1,0 +1,17 @@
+# {{ ansible_managed }} — FinalPatrones/inf05-Ansible, rol respaldos.
+# Respaldo de db01 y db03 en db16 con copia cifrada en db21 (Azure Blob).
+# A mano: sudo systemctl start acciones-ud-respaldo · journalctl -u acciones-ud-respaldo
+[Unit]
+Description=Acciones UD: respaldo de db01 y db03 (db16 -> db21 Azure Blob)
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/acciones-ud-respaldo
+Environment=RESPALDOS_CONFIG={{ respaldos_config_dir }}/respaldos.env
+# Que no le quite CPU ni disco a los ms# en una VPS de 4 GB.
+Nice=10
+IOSchedulingClass=idle
+TimeoutStartSec=1h

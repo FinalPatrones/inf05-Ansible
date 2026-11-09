@@ -1,0 +1,4 @@
+#!/bin/sh
+# Doble de age -r <destinatario>: marca la salida para saber que pasó por el cifrado.
+printf 'AGE[%s]:' "$2"
+cat

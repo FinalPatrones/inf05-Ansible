@@ -1,0 +1,51 @@
+# db16: respaldo diario de db01 y db03 en {{ respaldos_dir }} con copia cifrada (age)
+# en db21 Azure Blob Storage, fuera de la VPS. Lo ejecuta un timer de systemd; el
+# script es files/acciones-ud-respaldo. La configuración sale de Infisical
+# ({{ infisical_entorno }}{{ respaldos_infisical_ruta }}); sin ella, el respaldo queda solo local.
+
+- name: Instalar las herramientas del respaldo
+  ansible.builtin.apt:
+    name: [age, curl, openssl]
+    state: present
+
+- name: Leer la configuración de los respaldos en Infisical
+  ansible.builtin.uri:
+    url: >-
+      {{ infisical_dominio }}/api/v4/secrets?{{ {'projectId': infisical_proyecto_id,
+         'environment': infisical_entorno, 'secretPath': respaldos_infisical_ruta} | urlencode }}
+    headers:
+      Authorization: "Bearer {{ infisical_sesion_token }}"
+    status_code: [200, 404]
+  register: respaldos_infisical
+  check_mode: false
+  no_log: true
+
+- name: Escribir la configuración
+  ansible.builtin.include_tasks: escribir.yml
+
+- name: Instalar el script de respaldo
+  ansible.builtin.copy:
+    src: acciones-ud-respaldo
+    dest: /usr/local/sbin/acciones-ud-respaldo
+    owner: root
+    group: root
+    mode: "0750"
+
+- name: Instalar el servicio y el timer
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: "/etc/systemd/system/{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: [acciones-ud-respaldo.service, acciones-ud-respaldo.timer]
+  register: respaldos_unidades
+
+- name: Activar el timer diario
+  ansible.builtin.systemd_service:
+    name: acciones-ud-respaldo.timer
+    enabled: true
+    state: started
+    daemon_reload: "{{ respaldos_unidades is changed }}"
+  # En --check la unidad todavía no existe si es la primera vez.
+  when: not (ansible_check_mode and respaldos_unidades is changed)

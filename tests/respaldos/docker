@@ -1,0 +1,11 @@
+#!/bin/sh
+# Doble de `docker exec <contenedor> <comando>` para probar acciones-ud-respaldo sin Docker.
+[ "$1" = exec ] || exit 1
+shift 2
+case "$1" in
+  pg_dumpall) echo "-- roles de db01" ;;
+  psql) [ -n "$PRUEBA_SIN_BASES" ] || printf 'bd_identidad\nbd_ordenes\n' ;;
+  pg_dump) echo "PGDMP $*" ;;
+  sh) echo "archivo de mongodump" ;;
+  *) exit 1 ;;
+esac

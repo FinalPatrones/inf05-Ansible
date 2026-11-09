@@ -1,0 +1,15 @@
+#!/bin/sh
+# Doble de curl: lee la URL de la entrada estándar (-K -) y "sube" el archivo a
+# $PRUEBA_DIR/azure/<blob>. Registra los argumentos para comprobar que el SAS no está en ellos.
+printf '%s\n' "$*" >>"$PRUEBA_DIR/curl.args"
+url=$(sed -n 's/^url = "\(.*\)"$/\1/p')
+printf '%s\n' "$url" >>"$PRUEBA_DIR/curl.urls"
+archivo=
+while [ $# -gt 0 ]; do
+  [ "$1" = --upload-file ] && archivo=$2
+  shift
+done
+blob=${url%%\?*}
+blob=${blob#https://*/*/}
+mkdir -p "$PRUEBA_DIR/azure/$(dirname "$blob")"
+cp "$archivo" "$PRUEBA_DIR/azure/$blob"

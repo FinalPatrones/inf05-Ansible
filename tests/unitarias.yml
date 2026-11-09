@@ -367,3 +367,194 @@
           loop:
             - { DOMINIO_PUBLICO: accionesud.online, GRAFANA_ACTIVO: "true" }
             - { DOMINIO_PUBLICO: accionesud.online }
+
+- name: Pruebas unitarias de respaldos (db16 → db21)
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+  # Sin vars_files: tendrían más prioridad que estas rutas de prueba. include_role carga los defaults.
+  vars:
+    prueba_base: "{{ lookup('ansible.builtin.env', 'PRUEBA_DIR') | default('/tmp/inf05-pruebas', true) }}/respaldos"
+    respaldos_config_dir: "{{ prueba_base }}/config"
+    respaldos_dir: "{{ prueba_base }}/backups"
+    respaldos_propietario: "{{ lookup('ansible.builtin.env', 'USER') }}"
+    infisical_entorno: prod
+    script: "{{ playbook_dir }}/../roles/respaldos/files/acciones-ud-respaldo"
+    dobles: "{{ playbook_dir }}/respaldos"
+    llave_publica: age1qyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqs3290gq
+    sas: sv=2022-11-02&sp=cw&se=2026-12-31T23:59:00Z&sip=51.161.102.40&spr=https&sig=Zm9vYmFy%2B%3D
+    infisical_completo:
+      status: 200
+      json:
+        secrets:
+          - { secretKey: AZURE_BLOB_CUENTA, secretValue: accionesudpatrones }
+          - { secretKey: AZURE_BLOB_CONTENEDOR, secretValue: respaldos-prueba }
+          - { secretKey: AZURE_BLOB_SAS, secretValue: "?{{ sas }}" }
+          - { secretKey: AGE_DESTINATARIO, secretValue: "{{ llave_publica }}" }
+    entorno:
+      RESPALDOS_CONFIG: "{{ respaldos_config_dir }}/respaldos.env"
+      RESPALDOS_DOCKER: "{{ dobles }}/docker"
+      RESPALDOS_CURL: "{{ dobles }}/curl"
+      RESPALDOS_AGE: "{{ dobles }}/age"
+      RESPALDOS_FECHA: "2026-11-09"
+      PRUEBA_DIR: "{{ prueba_base }}"
+  tasks:
+    - name: Preparar la carpeta de prueba
+      ansible.builtin.file:
+        path: "{{ item.ruta }}"
+        state: "{{ item.estado }}"
+        mode: "0700"
+      loop:
+        - { ruta: "{{ prueba_base }}", estado: absent }
+        - { ruta: "{{ respaldos_config_dir }}", estado: directory }
+        - { ruta: "{{ respaldos_dir }}/2026-11-01", estado: directory }
+        - { ruta: "{{ respaldos_dir }}/2026-11-02", estado: directory }
+
+    - name: Sin carpeta en Infisical, el respaldo es solo local
+      ansible.builtin.include_role:
+        name: respaldos
+        tasks_from: escribir.yml
+      vars:
+        respaldos_infisical: { status: 404, json: { message: no existe } }
+
+    - name: Verificar que no hay copia fuera de la VPS
+      ansible.builtin.assert:
+        that:
+          - not respaldos_azure
+          - lookup('ansible.builtin.file', respaldos_config_dir ~ '/respaldos.env') is search("AZURE_BLOB_SAS=''")
+        quiet: true
+
+    - name: Respaldar sin Azure
+      ansible.builtin.command: "{{ script }}"
+      environment: "{{ entorno }}"
+      register: prueba_local
+      changed_when: true
+
+    - name: Verificar el respaldo local en claro y sin subidas
+      ansible.builtin.assert:
+        that:
+          - lookup('ansible.builtin.file', respaldos_dir ~ '/2026-11-09/db01/bd_ordenes.dump') == 'PGDMP pg_dump -U postgres -Fc -d bd_ordenes'
+          - lookup('ansible.builtin.file', respaldos_dir ~ '/2026-11-09/db03/db03.archive.gz') == 'archivo de mongodump'
+          - lookup('ansible.builtin.file', respaldos_dir ~ '/ultimo-respaldo') == "fecha=2026-11-09\nazure=no\ncifrado=no"
+          - "'sin copia fuera de la VPS' in prueba_local.stdout"
+          - lookup('ansible.builtin.fileglob', prueba_base ~ '/curl.urls', wantlist=true) == []
+        quiet: true
+
+    - name: Con la configuración completa
+      ansible.builtin.include_role:
+        name: respaldos
+        tasks_from: escribir.yml
+      vars:
+        respaldos_infisical: "{{ infisical_completo }}"
+
+    - name: Revisar el archivo de configuración
+      ansible.builtin.stat:
+        path: "{{ respaldos_config_dir }}/respaldos.env"
+      register: prueba_config
+
+    - name: Verificar la configuración
+      ansible.builtin.assert:
+        that:
+          - respaldos_azure
+          - prueba_config.stat.mode == '0600'
+          - lookup('ansible.builtin.file', respaldos_config_dir ~ '/respaldos.env') is search("AGE_DESTINATARIO='" ~ llave_publica ~ "'")
+        quiet: true
+
+    - name: Respaldar con Azure
+      ansible.builtin.command: "{{ script }}"
+      environment: "{{ entorno }}"
+      changed_when: true
+
+    - name: Comprobar el manifiesto de lo subido
+      ansible.builtin.command:
+        cmd: sha256sum --check --strict manifiesto.sha256
+        chdir: "{{ prueba_base }}/azure/2026-11-09"
+      changed_when: false
+
+    - name: Verificar el cifrado, el orden de subida, el SAS y la retención
+      vars:
+        urls: "{{ lookup('ansible.builtin.file', prueba_base ~ '/curl.urls') | split('\n') }}"
+        dia: "{{ prueba_base }}/azure/2026-11-09"
+      ansible.builtin.assert:
+        that:
+          - lookup('ansible.builtin.file', dia ~ '/db01/bd_identidad.dump.age') == 'AGE[' ~ llave_publica ~ ']:PGDMP pg_dump -U postgres -Fc -d bd_identidad'
+          - lookup('ansible.builtin.file', dia ~ '/db01/globales.sql.age') is match('AGE\\[')
+          - lookup('ansible.builtin.file', dia ~ '/db03/db03.archive.gz.age') is match('AGE\\[')
+          - urls | length == 5
+          # El manifiesto se sube de último; el "?" inicial del SAS se quita.
+          - urls[-1] == 'https://accionesudpatrones.blob.core.windows.net/respaldos-prueba/2026-11-09/manifiesto.sha256?' ~ sas
+          # El SAS nunca va en los argumentos (lista de procesos).
+          - lookup('ansible.builtin.file', prueba_base ~ '/curl.args') is not search('sig=')
+          - lookup('ansible.builtin.file', prueba_base ~ '/curl.args') is search('Content-MD5:')
+          - lookup('ansible.builtin.file', respaldos_dir ~ '/ultimo-respaldo') == "fecha=2026-11-09\nazure=si\ncifrado=si"
+          # Retención de 7 días: se borra el 1 y se conserva el 2; no quedan temporales.
+          - lookup('ansible.builtin.pipe', 'ls -A ' ~ respaldos_dir) | split('\n') == ['2026-11-02', '2026-11-09', 'ultimo-respaldo']
+        quiet: true
+
+    - name: Nunca sube en claro
+      block:
+        - name: Escribir Azure sin llave age
+          ansible.builtin.copy:
+            dest: "{{ respaldos_config_dir }}/respaldos.env"
+            content: |
+              RESPALDOS_DIR='{{ respaldos_dir }}'
+              DB01_CONTENEDOR=db01
+              DB03_CONTENEDOR=db03
+              AZURE_BLOB_CUENTA=accionesudpatrones
+              AZURE_BLOB_CONTENEDOR=respaldos-prueba
+              AZURE_BLOB_SAS='{{ sas }}'
+            mode: "0600"
+        - name: Respaldar con Azure y sin cifrado
+          ansible.builtin.command: "{{ script }}"
+          environment: "{{ entorno | combine({'RESPALDOS_FECHA': '2026-11-10'}) }}"
+          changed_when: true
+        - name: No debió llegar aquí
+          ansible.builtin.fail:
+            msg: Subió un respaldo sin cifrar
+      rescue:
+        - name: Verificar que se negó a subir
+          ansible.builtin.assert:
+            that:
+              - "'no se sube nada en claro' in ansible_failed_result.stdout"
+              - lookup('ansible.builtin.pipe', 'ls -A ' ~ prueba_base ~ '/azure') == '2026-11-09'
+            quiet: true
+
+    - name: Falla si db01 no tiene bases
+      block:
+        - name: Respaldar sin bases
+          ansible.builtin.command: "{{ script }}"
+          environment: "{{ entorno | combine({'PRUEBA_SIN_BASES': '1', 'RESPALDOS_FECHA': '2026-11-11'}) }}"
+          changed_when: true
+        - name: No debió llegar aquí
+          ansible.builtin.fail:
+            msg: Aceptó db01 sin bases
+      rescue:
+        - name: Verificar que no dejó un respaldo a medias
+          ansible.builtin.assert:
+            that:
+              - "'no tiene bases' in ansible_failed_result.stdout"
+              # Ni la carpeta del día ni la temporal (.en-curso-*).
+              - lookup('ansible.builtin.pipe', 'ls -A ' ~ respaldos_dir) is not search('2026-11-11')
+            quiet: true
+
+    - name: Rechazar una URL completa en vez del token SAS
+      block:
+        - name: Escribir con la URL del SAS
+          ansible.builtin.include_role:
+            name: respaldos
+            tasks_from: escribir.yml
+          vars:
+            respaldos_infisical:
+              status: 200
+              json:
+                secrets:
+                  - { secretKey: AZURE_BLOB_SAS, secretValue: "https://accionesudpatrones.blob.core.windows.net/x?{{ sas }}" }
+        - name: No debió llegar aquí
+          ansible.builtin.fail:
+            msg: Aceptó la URL completa
+      rescue:
+        - name: Verificar que falló la validación
+          ansible.builtin.assert:
+            that: "'Configuración inválida' in ansible_failed_result | string"
+            quiet: true
