@@ -27,7 +27,9 @@ Estados: `[ ]` pendiente · `[~]` en curso · `[x]` hecho (con fecha).
 - [~] TLS con Let's Encrypt para `accionesud.online` (rol `nginx`, 26-oct). Falta: registro A en OVH hacia la VPS, `DOMINIO_PUBLICO=accionesud.online` en Infisical y ejecutar el workflow.
 - [x] db02 lógica: `DB02_*` en `msNN.datos.env` apuntando a la base del servicio en db01 (ms04). Sin réplica física por memoria de la VPS.
 - [x] 08-nov · ms06 en `db02_clientes`: portafolio, PyG y movimientos de ms06 leen de db02 (AUD-152, rama `feat/inf05/bases-datos/db02-ms06`).
-- [ ] Respaldos de db01/db03 hacia db16.
+- [~] 08-nov · Respaldos de db01/db03 hacia db16 con copia cifrada en db21 Azure Blob (rol `respaldos`, AUD-184, rama `feat/inf05/respaldos/db16-azure-blob`). Falta: llaves age y SAS en Infisical `/respaldos`, aplicar en la VPS y la prueba de restauración desde Azure.
+- [ ] Snapshots de db06 Elasticsearch hacia db21 cuando db06 esté desplegado.
+- [ ] Alerta de Grafana si `acciones-ud-respaldo.service` falla o `ultimo-respaldo` tiene más de 26 h.
 - [ ] Reutilizar el inicio de sesión de Infisical entre `bases_datos` y `secretos_servicios` (hoy cada rol inicia su propia sesión).
 - [x] 03-nov · Infisical `prod` `/inf06`: `GRAFANA_ADMIN_PASSWORD` creada (31 caracteres).
 - [ ] Alertas de Grafana (memoria del host, OOM, contenedor caído, errores por servicio) con un canal de aviso.

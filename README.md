@@ -7,7 +7,7 @@ Configuración del servidor de **Acciones UD** como código, con Ansible.
 | ID | inf05 (gestión de configuración del host); componente nuevo, no estaba en el catálogo v1.0 |
 | Servidor | VPS Ubuntu 26.04, `51.161.102.40` (inventario `acciones-ud-vps`) |
 | Ejecución | GitHub Actions en el runner self-hosted de la organización (etiqueta `acciones-ud`) |
-| Validación | `make calidad`: sintaxis, `yamllint`, `ansible-lint` (perfil *production*) y pruebas; corre también en GitHub Actions en cada PR hacia `main` |
+| Validación | `make calidad`: sintaxis, `yamllint`, `ansible-lint` (perfil *production*), `shellcheck` y pruebas; corre también en GitHub Actions en cada PR hacia `main` |
 
 ## Qué hace
 
@@ -23,6 +23,7 @@ Deja la VPS en un estado conocido y repetible:
 | `bases_datos` | `bases_datos` | db01 PostgreSQL, db03 MongoDB, db04 redis-cache y db05 redis-state en contenedores, con una base y un usuario por servicio y sus contraseñas; y el bus de eventos inf02 RabbitMQ con su topología. |
 | `secretos_servicios` | `secretos` | `/srv/acciones-ud/config/msNN.env` de cada servicio desde Infisical (`SECRET_APP` compartido + carpeta `/msNN`), y recrea los contenedores cuyos secretos cambiaron. |
 | `observabilidad` | `observabilidad` | Logs centralizados y métricas: inf03 Alloy → db07 Loki y db18 Prometheus → inf06 Grafana, con sus dashboards. Grafana solo por la IP en `/grafana/`. |
+| `respaldos` | `respaldos` | Respaldo diario de db01 y db03 en db16 (`/srv/acciones-ud/backups`) con copia cifrada (age) en db21, Azure Blob Storage, fuera de la VPS. |
 | `github_runner` | `runner` | Runner self-hosted de la organización: lo registra si no existe y lo mantiene activo. |
 | `seguridad` | `seguridad` | Firewall `ufw` (solo 22, 80 y 443), fail2ban para SSH, llaves SSH del equipo y acceso por contraseña. |
 
@@ -119,15 +120,38 @@ Proyecto de Compose propio (`acciones-ud-observabilidad`, en `/srv/acciones-ud/o
 - **Apagar y prender Telegram:** `TELEGRAM_ACTIVO=false` en Infisical `prod` `/compartidos`, y luego correr el playbook (Run workflow → `aplicar`, rol `secretos_servicios`). Recrea los servicios porque cambian sus `.env`. El frontend solo recibe lo listado en `secretos_publicos_frontend`.
 - **Apagar y prender Grafana:** `GRAFANA_ACTIVO=false` en Infisical `prod` `/compartidos`, y luego correr el playbook (Run workflow → `aplicar`, etiquetas `nginx,observabilidad`). Se elimina el contenedor inf06 y la ruta `/grafana/`; Loki, Prometheus y Alloy siguen recolectando y el volumen db20 (usuarios, contraseña, preferencias) se conserva. Con `true` (o sin la variable) vuelve con todo lo de antes.
 
+### Respaldos (rol `respaldos`, AUD-184)
+
+Un timer de systemd (`acciones-ud-respaldo.timer`, 03:15 hora de Bogotá) corre `/usr/local/sbin/acciones-ud-respaldo`:
+
+| Paso | Qué hace |
+|---|---|
+| db01 | `pg_dumpall --globals-only` (roles) y un `pg_dump -Fc` por base. Las bases se descubren en cada ejecución: la de un ms# nuevo entra sola. |
+| db03 | `mongodump --archive --gzip` de todas las bases, con las credenciales que ya tiene el contenedor. |
+| Cifrado | `age -r $AGE_DESTINATARIO` (llave **pública**). La privada nunca está en la VPS: quien la toma no puede leer respaldos viejos. |
+| db16 | `/srv/acciones-ud/backups/AAAA-MM-DD/` con `manifiesto.sha256`; se conservan 7 días (`respaldos_retencion_dias`). |
+| db21 | Sube cada archivo a Azure Blob con `Content-MD5` (Azure lo verifica) y el sha256 como metadato; el manifiesto va de último, así que su presencia indica un respaldo completo. |
+
+- **Configuración:** Infisical `prod` `/respaldos`: `AZURE_BLOB_CUENTA`, `AZURE_BLOB_CONTENEDOR`, `AZURE_BLOB_SAS` (solo el token, permisos Crear y Escribir, restringido a la IP de la VPS) y `AGE_DESTINATARIO`. Sin ellos el respaldo queda solo local, y con Azure pero sin llave age **no sube nada en claro**.
+- **A mano:** `sudo systemctl start acciones-ud-respaldo && journalctl -u acciones-ud-respaldo -n 20`; el estado del último queda en `/srv/acciones-ud/backups/ultimo-respaldo`.
+- **Prueba de restauración** (desde un equipo con Docker, nunca en la VPS):
+
+  ```bash
+  AZURE_BLOB_SAS_LECTURA='sp=r&...' scripts/verificar-respaldo.sh --llave ~/respaldos.key 2026-11-09
+  ```
+
+  Descarga, compara el sha256 con el manifiesto, descifra, restaura db01 en un `postgres:18-alpine` y db03 en un `mongo:7.0` temporales e imprime tablas, filas y documentos por base.
+- **Pendiente:** db06 Elasticsearch aún no está desplegado; cuando lo esté, sus snapshots van a otro contenedor de db21.
+
 ### Calidad y pruebas
 
 ```bash
 make dependencias   # colecciones de requirements.yml
-make calidad        # sintaxis + yamllint + ansible-lint + pruebas unitarias (tests/unitarias.yml)
+make calidad        # sintaxis + yamllint + ansible-lint + shellcheck + pruebas unitarias (tests/unitarias.yml)
 INFISICAL_TOKEN=$(infisical user get token --plain) make integracion   # rol contra Infisical real, en una carpeta temporal
 ```
 
-`make calidad` corre también en `.github/workflows/calidad.yml` (servidores de GitHub) en cada PR hacia `main`. Las pruebas no tocan la VPS ni Docker.
+`make calidad` corre también en `.github/workflows/calidad.yml` (servidores de GitHub) en cada PR hacia `main`. Las pruebas no tocan la VPS ni Docker (los respaldos usan dobles de `docker`, `curl` y `age` en `tests/respaldos/`).
 
 ### Bus de eventos inf02 (RabbitMQ)
 
