@@ -2,7 +2,8 @@
 # Deja la VPS en el estado base que necesitan inf04 (compose) e inf01 (Nginx).
 # Las aplicaciones y las rutas de Nginx las despliega inf04-Despliegue, no este playbook;
 # las bases de datos (db01, db03, db04, db05), los secretos de cada ms# (msNN.env,
-# desde Infisical) y la observabilidad (Alloy, Loki, Prometheus, Grafana) sí los administra este playbook.
+# desde Infisical), la observabilidad (Alloy, Loki, Prometheus, Grafana) y los respaldos (db16 → db21)
+# sí los administra este playbook.
 - name: Configurar la VPS de Acciones UD
   hosts: vps
   become: true
@@ -25,6 +26,9 @@
     # Logs centralizados y métricas (inf03, db07, db18, inf06); Grafana solo por la IP.
     - role: observabilidad
       tags: [observabilidad]
+    # db16: respaldo diario de db01 y db03, con copia cifrada en db21 (Azure Blob).
+    - role: respaldos
+      tags: [respaldos]
     - role: github_runner
       tags: [runner]
     - role: seguridad

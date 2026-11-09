@@ -1,0 +1,50 @@
+# Valida lo leído de Infisical y escribe {{ respaldos_config_dir }}/respaldos.env (0600).
+# Separado de main.yml para probarlo sin Infisical (tests/unitarias.yml).
+
+- name: Agrupar la configuración de los respaldos
+  ansible.builtin.set_fact:
+    respaldos_secretos: >-
+      {{ (respaldos_infisical.json.secrets | default([]) if respaldos_infisical.status == 200 else [])
+         | items2dict(key_name='secretKey', value_name='secretValue') }}
+  no_log: true
+
+- name: Calcular si hay copia fuera de la VPS
+  ansible.builtin.set_fact:
+    respaldos_azure: >-
+      {{ ['AZURE_BLOB_CUENTA', 'AZURE_BLOB_CONTENEDOR', 'AZURE_BLOB_SAS', 'AGE_DESTINATARIO']
+         | map('extract', respaldos_secretos) | map('default', '') | select | list | length == 4 }}
+
+- name: Validar la configuración de Infisical
+  ansible.builtin.assert:
+    that:
+      # El archivo se escribe con comillas simples.
+      - respaldos_secretos.values() | select('search', "'") | list | length == 0
+      - respaldos_secretos.AZURE_BLOB_CUENTA | default('') is match('^([a-z0-9]{3,24})?$')
+      - respaldos_secretos.AZURE_BLOB_CONTENEDOR | default('') is match('^([a-z0-9](-?[a-z0-9])*)?$')
+      - respaldos_secretos.AGE_DESTINATARIO | default('') is match('^(age1[0-9a-z]{58})?$')
+      # Un SAS sin firma o una URL completa en vez del token.
+      - respaldos_secretos.AZURE_BLOB_SAS | default('') | length == 0 or
+        ('sig=' in respaldos_secretos.AZURE_BLOB_SAS and 'https://' not in respaldos_secretos.AZURE_BLOB_SAS)
+    fail_msg: >-
+      Configuración inválida en Infisical {{ infisical_entorno }}{{ respaldos_infisical_ruta }}: revisar que
+      AZURE_BLOB_CUENTA sea el nombre de la cuenta, AZURE_BLOB_CONTENEDOR el del contenedor, AZURE_BLOB_SAS
+      solo el token (con sig=, sin la URL) y AGE_DESTINATARIO una llave pública age1…; sin comillas simples.
+    quiet: true
+
+- name: Avisar que el respaldo queda solo en la VPS
+  ansible.builtin.debug:
+    msg: >-
+      Faltan AZURE_BLOB_CUENTA, AZURE_BLOB_CONTENEDOR, AZURE_BLOB_SAS o AGE_DESTINATARIO en
+      Infisical {{ infisical_entorno }}{{ respaldos_infisical_ruta }}: el respaldo diario se guarda
+      en {{ respaldos_dir }}, pero no sale de la VPS.
+  when: not respaldos_azure
+
+- name: Escribir la configuración de los respaldos
+  ansible.builtin.template:
+    src: respaldos.env.j2
+    dest: "{{ respaldos_config_dir }}/respaldos.env"
+    owner: "{{ respaldos_propietario }}"
+    group: "{{ respaldos_propietario }}"
+    mode: "0600"
+  register: respaldos_config
+  no_log: true

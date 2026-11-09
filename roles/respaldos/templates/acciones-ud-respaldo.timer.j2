@@ -1,0 +1,12 @@
+# {{ ansible_managed }} — FinalPatrones/inf05-Ansible, rol respaldos.
+[Unit]
+Description=Acciones UD: respaldo diario de db01 y db03
+
+[Timer]
+OnCalendar=*-*-* {{ respaldos_hora }}
+RandomizedDelaySec=10min
+# Si la VPS estaba apagada a la hora, corre al arrancar.
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,21 @@
+acciones_ud_base: /srv/acciones-ud
+
+# db16: respaldos locales (bind mount del catálogo, lo crea el rol acciones_ud).
+respaldos_dir: "{{ acciones_ud_base }}/backups"
+respaldos_config_dir: "{{ acciones_ud_base }}/config"
+# Días que se conservan en la VPS; la retención larga es la de Azure (regla de ciclo de vida).
+respaldos_retencion_dias: 7
+# Dueño del archivo de configuración (las pruebas lo cambian por el usuario actual).
+respaldos_propietario: root
+
+# Contenedores del rol bases_datos.
+respaldos_db01_contenedor: acciones-ud-db01
+respaldos_db03_contenedor: acciones-ud-db03
+
+# Infisical prod /respaldos: AZURE_BLOB_CUENTA, AZURE_BLOB_CONTENEDOR, AZURE_BLOB_SAS
+# (solo Crear y Escribir, restringido a la IP de la VPS) y AGE_DESTINATARIO (llave
+# pública age). La llave privada NO va aquí ni en la VPS.
+respaldos_infisical_ruta: /respaldos
+
+# Hora diaria (zona del host, America/Bogota) con hasta 10 min de variación.
+respaldos_hora: "03:15:00"

@@ -1,0 +1,121 @@
+#!/usr/bin/env bash
+# acciones-ud-respaldo — FinalPatrones/inf05-Ansible, rol respaldos.
+#
+# Respaldo diario de db01 (PostgreSQL) y db03 (MongoDB) en db16
+# (/srv/acciones-ud/backups/AAAA-MM-DD/) y copia fuera de la VPS en db21
+# (Azure Blob Storage), siempre cifrada con age.
+#
+#   AAAA-MM-DD/db01/globales.sql[.age]      roles y contraseñas (pg_dumpall --globals-only)
+#   AAAA-MM-DD/db01/<base>.dump[.age]       una por base (pg_dump -Fc)
+#   AAAA-MM-DD/db03/db03.archive.gz[.age]   todas las bases (mongodump --archive --gzip)
+#   AAAA-MM-DD/manifiesto.sha256            sha256 de cada archivo; se sube de último
+#
+# Sin AGE_DESTINATARIO los archivos quedan en claro (0600, root) y NUNCA se suben.
+# La configuración llega de RESPALDOS_CONFIG (la escribe el rol desde Infisical).
+# RESPALDOS_DOCKER, RESPALDOS_CURL y RESPALDOS_AGE permiten reemplazar los comandos en las pruebas.
+set -euo pipefail
+umask 077
+
+CONFIG=${RESPALDOS_CONFIG:-/srv/acciones-ud/config/respaldos.env}
+# shellcheck source=/dev/null
+. "$CONFIG"
+
+: "${RESPALDOS_DIR:?falta RESPALDOS_DIR}"
+: "${DB01_CONTENEDOR:?falta DB01_CONTENEDOR}"
+: "${DB03_CONTENEDOR:?falta DB03_CONTENEDOR}"
+RETENCION=${RESPALDOS_RETENCION_DIAS:-7}
+FECHA=${RESPALDOS_FECHA:-$(date +%F)}
+DOCKER=${RESPALDOS_DOCKER:-docker}
+CURL=${RESPALDOS_CURL:-curl}
+AGE=${RESPALDOS_AGE:-age}
+AGE_DESTINATARIO=${AGE_DESTINATARIO:-}
+AZURE_BLOB_CUENTA=${AZURE_BLOB_CUENTA:-}
+AZURE_BLOB_CONTENEDOR=${AZURE_BLOB_CONTENEDOR:-}
+AZURE_BLOB_SAS=${AZURE_BLOB_SAS:-}
+AZURE_BLOB_SAS=${AZURE_BLOB_SAS#\?}
+
+log() { printf 'respaldo %s: %s\n' "$FECHA" "$*"; }
+
+if [ -n "$AGE_DESTINATARIO" ]; then EXT=.age CIFRADO=si; else EXT='' CIFRADO=no; fi
+cifrar() {
+  if [ -n "$AGE_DESTINATARIO" ]; then "$AGE" -r "$AGE_DESTINATARIO"; else cat; fi
+}
+
+TMP="$RESPALDOS_DIR/.en-curso-$FECHA"
+DEST="$RESPALDOS_DIR/$FECHA"
+rm -rf "$TMP"
+mkdir -p "$TMP/db01" "$TMP/db03"
+trap 'rm -rf "$TMP"' EXIT
+
+# --- db01 PostgreSQL --------------------------------------------------------------
+psql_db01() { "$DOCKER" exec "$DB01_CONTENEDOR" psql -U postgres -d postgres -AtX -v ON_ERROR_STOP=1 -c "$1"; }
+
+"$DOCKER" exec "$DB01_CONTENEDOR" pg_dumpall -U postgres --globals-only | cifrar >"$TMP/db01/globales.sql$EXT"
+# Las bases se descubren en cada ejecución: una base nueva de un ms# entra sola.
+mapfile -t BASES < <(psql_db01 "SELECT datname FROM pg_database WHERE NOT datistemplate AND datname <> 'postgres' ORDER BY 1")
+[ "${#BASES[@]}" -gt 0 ] || { log "db01 no tiene bases que respaldar"; exit 1; }
+for base in "${BASES[@]}"; do
+  "$DOCKER" exec "$DB01_CONTENEDOR" pg_dump -U postgres -Fc -d "$base" | cifrar >"$TMP/db01/$base.dump$EXT"
+done
+log "db01: ${#BASES[@]} bases (${BASES[*]})"
+
+# --- db03 MongoDB -----------------------------------------------------------------
+# Las credenciales de root ya están en el entorno del contenedor (db03.env); no pasan por el host.
+# shellcheck disable=SC2016
+"$DOCKER" exec "$DB03_CONTENEDOR" sh -c 'exec mongodump --quiet --archive --gzip \
+  --username "$MONGO_INITDB_ROOT_USERNAME" --password "$MONGO_INITDB_ROOT_PASSWORD" \
+  --authenticationDatabase admin' | cifrar >"$TMP/db03/db03.archive.gz$EXT"
+log "db03: volcado completo"
+
+# --- Manifiesto y publicación local -------------------------------------------------
+( cd "$TMP" && find . -type f -printf '%P\0' | sort -z | xargs -0 sha256sum ) >"$RESPALDOS_DIR/.manifiesto-$FECHA"
+mv "$RESPALDOS_DIR/.manifiesto-$FECHA" "$TMP/manifiesto.sha256"
+for f in "$TMP"/db01/* "$TMP"/db03/*; do
+  [ -s "$f" ] || { log "archivo vacío: ${f#"$TMP"/}"; exit 1; }
+done
+rm -rf "$DEST"
+mv "$TMP" "$DEST"
+trap - EXIT
+log "local: $DEST ($(du -sh "$DEST" | cut -f1))"
+
+# --- Copia fuera de la VPS (db21, Azure Blob) ------------------------------------------
+subir() {
+  local archivo=$1 blob=$2 md5 sha
+  md5=$(openssl dgst -md5 -binary "$archivo" | base64)
+  sha=$(sha256sum "$archivo" | cut -d' ' -f1)
+  # La URL con el SAS va por la entrada estándar (-K -): no aparece en la lista de procesos.
+  printf 'url = "https://%s.blob.core.windows.net/%s/%s?%s"\n' \
+    "$AZURE_BLOB_CUENTA" "$AZURE_BLOB_CONTENEDOR" "$blob" "$AZURE_BLOB_SAS" |
+    "$CURL" --silent --show-error --fail --retry 3 --retry-all-errors --max-time 900 -K - \
+      --upload-file "$archivo" -o /dev/null \
+      -H "x-ms-blob-type: BlockBlob" -H "x-ms-version: 2021-08-06" \
+      -H "Content-MD5: $md5" -H "x-ms-meta-sha256: $sha"
+}
+
+AZURE=no
+if [ -n "$AZURE_BLOB_CUENTA" ] && [ -n "$AZURE_BLOB_CONTENEDOR" ] && [ -n "$AZURE_BLOB_SAS" ]; then
+  if [ -z "$AGE_DESTINATARIO" ]; then
+    log "Azure configurado pero sin AGE_DESTINATARIO: no se sube nada en claro"
+    exit 1
+  fi
+  while IFS= read -r -d '' rel; do
+    subir "$DEST/$rel" "$FECHA/$rel"
+  done < <(cd "$DEST" && find . -type f ! -name manifiesto.sha256 -printf '%P\0' | sort -z)
+  # El manifiesto de último: si existe en Azure, el respaldo de ese día está completo.
+  subir "$DEST/manifiesto.sha256" "$FECHA/manifiesto.sha256"
+  AZURE=si
+  log "Azure: https://$AZURE_BLOB_CUENTA.blob.core.windows.net/$AZURE_BLOB_CONTENEDOR/$FECHA/"
+else
+  log "sin copia fuera de la VPS: faltan AZURE_BLOB_* en Infisical"
+fi
+
+# --- Retención local --------------------------------------------------------------
+LIMITE=$(date -d "$FECHA - $RETENCION days" +%F)
+for d in "$RESPALDOS_DIR"/20??-??-??; do
+  [ -d "$d" ] || continue
+  if [[ "$(basename "$d")" < "$LIMITE" ]]; then rm -rf "$d"; log "borrado ${d##*/}"; fi
+done
+rm -rf "$RESPALDOS_DIR"/.en-curso-* "$RESPALDOS_DIR"/.manifiesto-*
+
+printf 'fecha=%s\nazure=%s\ncifrado=%s\n' "$FECHA" "$AZURE" "$CIFRADO" >"$RESPALDOS_DIR/ultimo-respaldo"
+log "terminado (azure=$AZURE)"
