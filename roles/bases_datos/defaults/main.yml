@@ -97,7 +97,8 @@ inf02_consumidores:
     ms04: [OrdenEjecutada, OrdenEjecucionParcial, OrdenRechazada, MercadoAbierto, MercadoCerrado,
            HorarioMercadoCambiado, OrdenFirmada, UsuarioEstadoCambiado, UsuarioRestringido, RestriccionLevantada]
     ms05: [OrdenLista, UsuarioRegistrado, FondosDepositados, FondosRetirados]
-    ms06: [OrdenEjecutada, OrdenEjecucionParcial, OrdenCancelada, OrdenRechazada]
+    # TransferenciaRechazada (ms05): compensación de la saga de fondos, ms06 revierte el movimiento.
+    ms06: [OrdenEjecutada, OrdenEjecucionParcial, OrdenCancelada, OrdenRechazada, TransferenciaRechazada]
   soporte:
     ms07: [SuscripcionActivada, SuscripcionCancelada]
     ms08: ["#"]
