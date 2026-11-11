@@ -54,6 +54,22 @@ postgres_bases:
 db02_host: db01
 db02_clientes: [ms04, ms06]
 
+# db06 Elasticsearch, un nodo, volumen db12 (es_data). El catálogo pide heap de 1 GB,
+# pero la VPS tiene 3,8 GB y ya usa swap: 256 MB alcanzan para el volumen del proyecto
+# (riesgo aceptado en S5-03). Elastic no publica etiqueta solo con la versión mayor.
+db06_imagen: docker.elastic.co/elasticsearch/elasticsearch:9.5.5
+db06_puerto: 9200
+db06_memoria: 640m
+db06_heap: 256m
+
+# Usuario y rol de cada servicio en db06. ms09 es append-only también aquí: solo crea
+# documentos (create_doc), sin index, update ni delete. ms14 (logs-*) se agrega en S6-10.
+elasticsearch_clientes:
+  - ms: ms09
+    cluster: [manage_index_templates, monitor]
+    indices: ["auditoria-*"]
+    privilegios: [create_index, create_doc, read, view_index_metadata, maintenance]
+
 # db03: usuarios en la base admin con roles por base.
 mongo_usuarios:
   - { ms: ms03, base: mdb_mercado, roles: [{ db: mdb_mercado, role: readWrite }] }

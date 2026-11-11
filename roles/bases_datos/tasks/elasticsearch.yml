@@ -1,0 +1,59 @@
+# db06: rol y usuario de cada servicio por la API de seguridad de Elasticsearch
+# (127.0.0.1:{{ db06_puerto }}), con el superusuario elastic. PUT es idempotente; lo que
+# se quite de elasticsearch_clientes no se borra solo.
+
+- name: Revisar si db06 está corriendo
+  ansible.builtin.command:
+    cmd: docker inspect -f '{{ '{{' }}.State.Running{{ '}}' }}' acciones-ud-db06
+  register: db06_corriendo
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Configurar los usuarios de db06
+  when: db06_corriendo.rc == 0 and 'true' in db06_corriendo.stdout
+  module_defaults:
+    ansible.builtin.uri:
+      url_username: elastic
+      url_password: "{{ datos_secretos.ELASTIC_PASSWORD }}"
+      force_basic_auth: true
+  block:
+    - name: Esperar a que db06 responda
+      ansible.builtin.uri:
+        url: "http://127.0.0.1:{{ db06_puerto }}/_cluster/health?wait_for_status=yellow&timeout=30s"
+      register: db06_salud
+      until: db06_salud.status == 200
+      retries: 30
+      delay: 5
+      check_mode: false
+      no_log: true
+
+    - name: Crear o actualizar el rol de cada servicio en db06
+      ansible.builtin.uri:
+        url: "http://127.0.0.1:{{ db06_puerto }}/_security/role/{{ item.ms }}"
+        method: PUT
+        body_format: json
+        body:
+          cluster: "{{ item.cluster }}"
+          indices:
+            - names: "{{ item.indices }}"
+              privileges: "{{ item.privilegios }}"
+      loop: "{{ elasticsearch_clientes }}"
+      loop_control:
+        label: "{{ item.ms }}"
+      changed_when: false
+
+    # La API no permite comparar la contraseña: se reescribe en cada ejecución.
+    - name: Crear o actualizar el usuario de cada servicio en db06
+      ansible.builtin.uri:
+        url: "http://127.0.0.1:{{ db06_puerto }}/_security/user/{{ item.ms }}"
+        method: PUT
+        body_format: json
+        body:
+          password: "{{ datos_secretos['ES_' ~ item.ms | upper] }}"
+          roles: ["{{ item.ms }}"]
+      loop: "{{ elasticsearch_clientes }}"
+      loop_control:
+        label: "{{ item.ms }}"
+      changed_when: false
+      no_log: true
