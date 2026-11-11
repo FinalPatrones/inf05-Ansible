@@ -1,6 +1,7 @@
 # Bases de datos del catálogo en contenedores: db01 PostgreSQL, db03 MongoDB,
-# db04 redis-cache y db05 redis-state, con sus volúmenes db08, db10 y db11, y el
-# bus de eventos inf02 RabbitMQ con su volumen db14 (tareas en rabbitmq.yml).
+# db04 redis-cache, db05 redis-state y db06 Elasticsearch, con sus volúmenes db08,
+# db10, db11 y db12, y el bus de eventos inf02 RabbitMQ con su volumen db14 (tareas
+# en rabbitmq.yml; los usuarios de db06 en elasticsearch.yml).
 # Las contraseñas viven en Infisical ({{ infisical_entorno }}, {{ infisical_ruta }}); la VPS
 # guarda una copia en {{ datos_config_dir }}/datos.secretos y cada ms# recibe las
 # suyas en {{ datos_config_dir }}/msNN.datos.env.
@@ -92,8 +93,9 @@
          | default(lookup('ansible.builtin.password', '/dev/null', length=40, chars=['ascii_letters', 'digits']), true)}) }}
   loop: >-
     {{ ['POSTGRES_SUPERUSER_PASSWORD', 'MONGO_ROOT_PASSWORD', 'REDIS_CACHE_PASSWORD', 'REDIS_STATE_PASSWORD',
-        'RABBITMQ_ADMIN_PASSWORD', 'RABBITMQ_SHOVEL_PASSWORD']
+        'RABBITMQ_ADMIN_PASSWORD', 'RABBITMQ_SHOVEL_PASSWORD', 'ELASTIC_PASSWORD']
        + (postgres_bases | map(attribute='ms') | map('upper') | map('regex_replace', '^', 'PG_') | list)
+       + (elasticsearch_clientes | map(attribute='ms') | map('upper') | map('regex_replace', '^', 'ES_') | list)
        + (mongo_usuarios | map(attribute='ms') | map('upper') | map('regex_replace', '^', 'MONGO_') | list)
        + (inf02_vhosts_de.keys() | map('upper') | map('regex_replace', '^', 'RABBIT_') | list) }}
   no_log: true
@@ -145,6 +147,9 @@
       contenido: "REDISCLI_AUTH={{ datos_secretos.REDIS_CACHE_PASSWORD }}\n"
     - archivo: db05.env
       contenido: "REDISCLI_AUTH={{ datos_secretos.REDIS_STATE_PASSWORD }}\n"
+    # Clave del superusuario elastic; los servicios usan su propio usuario (elasticsearch.yml).
+    - archivo: db06.env
+      contenido: "ELASTIC_PASSWORD={{ datos_secretos.ELASTIC_PASSWORD }}\n"
     # Solo se usa al crear el volumen; luego el rol mantiene la contraseña por la API.
     - archivo: inf02.env
       contenido: |
@@ -163,10 +168,19 @@
     mode: "0600"
   loop: >-
     {{ ((postgres_bases | map(attribute='ms') | list) + (mongo_usuarios | map(attribute='ms') | list)
-       + redis_cache_clientes + redis_state_clientes + (inf02_vhosts_de.keys() | list)) | unique | sort }}
+       + redis_cache_clientes + redis_state_clientes + (inf02_vhosts_de.keys() | list)
+       + (elasticsearch_clientes | map(attribute='ms') | list)) | unique | sort }}
   no_log: true
 
 # --- Contenedores -------------------------------------------------------------
+
+# Elasticsearch (db06) no arranca con el valor por defecto del kernel.
+- name: Ajustar vm.max_map_count para db06
+  ansible.posix.sysctl:
+    name: vm.max_map_count
+    value: "262144"
+    sysctl_file: /etc/sysctl.d/60-acciones-ud.conf
+    state: present
 
 - name: Crear la red que comparten las bases con los ms#
   ansible.builtin.shell:
@@ -277,6 +291,11 @@
       register: mongo_resultado
       changed_when: "'CREADO:' in mongo_resultado.stdout"
       no_log: true
+
+# --- db06 Elasticsearch ---------------------------------------------------------
+
+- name: Configurar db06
+  ansible.builtin.include_tasks: elasticsearch.yml
 
 # --- inf02 RabbitMQ -------------------------------------------------------------
 

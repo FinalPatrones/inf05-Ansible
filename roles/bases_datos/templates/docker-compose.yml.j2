@@ -1,7 +1,7 @@
 # {{ ansible_managed }} — FinalPatrones/inf05-Ansible, rol bases_datos.
 #
-# Bases de datos de Acciones UD: db01 PostgreSQL, db03 MongoDB, db04 redis-cache
-# y db05 redis-state, más el bus de eventos inf02 RabbitMQ. Las contraseñas llegan por env_file desde
+# Bases de datos de Acciones UD: db01 PostgreSQL, db03 MongoDB, db04 redis-cache,
+# db05 redis-state y db06 Elasticsearch, más el bus de eventos inf02 RabbitMQ. Las contraseñas llegan por env_file desde
 # {{ datos_config_dir }}/dbNN.env (0600), nunca están en este archivo.
 # Los ms# las alcanzan por la red {{ datos_red }} con el nombre del servicio (db01, db03…).
 
@@ -97,6 +97,33 @@ services:
       timeout: 3s
       retries: 10
 
+  # db06: Elasticsearch de un nodo (auditoria-* de ms09). Seguridad activa: cada servicio
+  # entra con su usuario (tareas en elasticsearch.yml). Sin TLS: solo se alcanza por la
+  # red de datos y por 127.0.0.1. Sin ML ni GeoIP para ahorrar memoria.
+  db06:
+    <<: *base
+    image: {{ db06_imagen }}
+    container_name: acciones-ud-db06
+    hostname: db06
+    mem_limit: {{ db06_memoria }}
+    env_file: [{{ datos_config_dir }}/db06.env]
+    environment:
+      discovery.type: single-node
+      ES_JAVA_OPTS: "-Xms{{ db06_heap }} -Xmx{{ db06_heap }}"
+      xpack.security.enabled: "true"
+      xpack.security.http.ssl.enabled: "false"
+      xpack.security.transport.ssl.enabled: "false"
+      xpack.ml.enabled: "false"
+      ingest.geoip.downloader.enabled: "false"
+    ports: ["127.0.0.1:{{ db06_puerto }}:9200"]
+    volumes: [es_data:/usr/share/elasticsearch/data]
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS -u \"elastic:$$ELASTIC_PASSWORD\" 'http://localhost:9200/_cluster/health?wait_for_status=yellow&timeout=5s' >/dev/null"]
+      interval: 15s
+      timeout: 10s
+      retries: 20
+      start_period: 60s
+
   # inf02: bus de eventos, un nodo. hostname fijo: el nombre del nodo (rabbit@inf02)
   # decide dónde guarda sus datos en el volumen.
   inf02:
@@ -126,10 +153,12 @@ networks:
     name: {{ datos_red }}
     external: true
 
-# db08, db10, db11 y db14 del catálogo.
+# db08, db10, db11, db12 y db14 del catálogo.
 volumes:
   pg_primary_data:
     name: pg_primary_data
+  es_data:
+    name: es_data
   mongo_data:
     name: mongo_data
   redis_state_data:
