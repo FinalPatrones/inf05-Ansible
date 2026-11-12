@@ -102,6 +102,43 @@
     validate: docker compose -f %s config -q
   register: obs_compose
 
+# --- db15: logs planos diarios ----------------------------------------------------
+
+- name: Crear la carpeta de los logs diarios (db15)
+  ansible.builtin.file:
+    path: "{{ obs_logs_dir }}"
+    state: directory
+    owner: "{{ usuario_servicio }}"
+    group: "{{ usuario_servicio }}"
+    mode: "0755"
+
+- name: Instalar el volcado horario de los logs
+  ansible.builtin.copy:
+    src: acciones-ud-logs-diarios
+    dest: /usr/local/sbin/acciones-ud-logs-diarios
+    owner: root
+    group: root
+    mode: "0750"
+
+- name: Instalar el servicio y el timer de los logs diarios
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: "/etc/systemd/system/{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: [acciones-ud-logs-diarios.service, acciones-ud-logs-diarios.timer]
+  register: obs_logs_unidades
+
+- name: Activar el timer de los logs diarios
+  ansible.builtin.systemd_service:
+    name: acciones-ud-logs-diarios.timer
+    enabled: true
+    state: started
+    daemon_reload: "{{ obs_logs_unidades is changed }}"
+  # En --check la unidad todavía no existe si es la primera vez.
+  when: not (ansible_check_mode and obs_logs_unidades is changed)
+
 # --- Contenedores -------------------------------------------------------------
 
 - name: Levantar la observabilidad y esperar a que esté sana
