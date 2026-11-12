@@ -112,7 +112,8 @@ inf02_consumidores:
     ms01: [UsuarioRestringido, RestriccionLevantada, SuscripcionActivada, SuscripcionCancelada, CuentaBrokerCreada]
     ms04: [OrdenEjecutada, OrdenEjecucionParcial, OrdenRechazada, MercadoAbierto, MercadoCerrado,
            HorarioMercadoCambiado, OrdenFirmada, UsuarioEstadoCambiado, UsuarioRestringido, RestriccionLevantada]
-    ms05: [OrdenLista, UsuarioRegistrado, FondosDepositados, FondosRetirados]
+    # DatosBrokerActualizados (ms01, E34): el usuario corrigió sus datos; ms05 reintenta la cuenta en Alpaca.
+    ms05: [OrdenLista, UsuarioRegistrado, FondosDepositados, FondosRetirados, DatosBrokerActualizados]
     # TransferenciaRechazada (ms05): compensación de la saga de fondos, ms06 revierte el movimiento.
     ms06: [OrdenEjecutada, OrdenEjecucionParcial, OrdenCancelada, OrdenRechazada, TransferenciaRechazada]
   soporte:

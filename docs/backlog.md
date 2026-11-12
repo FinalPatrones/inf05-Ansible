@@ -6,6 +6,7 @@ Estados: `[ ]` pendiente · `[~]` en curso · `[x]` hecho (con fecha).
 
 ## Hecho
 
+- [x] 12-nov · `DatosBrokerActualizados` (ms01, E34) enlazado a `ms05.eventos` en `/critico`: corrección de datos de una cuenta rechazada por Alpaca. Rama `fix/inf05/eventos/datos-broker-actualizados`.
 - [x] 09-nov · `TransferenciaRechazada` (ms05) enlazado a `ms06.eventos` en `/critico`: compensación de la saga de fondos. ms08 y ms09 lo reciben por el Shovel (`#`). Rama `fix/inf05/eventos/transferencia-rechazada`.
 - [x] 08-nov · `PortafolioActualizado` enlazado a la cola `ms13.eventos` de `/soporte` (lo listan los contratos de ms06 y ms13; faltaba en `inf02_consumidores`). Rama `fix/inf05/bases-datos/ms13-portafolio-actualizado`.
 - [x] 05-nov · `secretos_servicios` escribe `frontend.env` solo con `secretos_publicos_frontend`, nunca con `SECRET_APP`. Apunte `2026-11-05-frontend-env.md`.
