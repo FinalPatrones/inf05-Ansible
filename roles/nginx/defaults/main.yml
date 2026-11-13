@@ -16,6 +16,9 @@ nginx_tls_ip_publica: "{{ nginx_ip_publica }}"
 # Correo para avisos de Let's Encrypt; vacío: cuenta sin correo.
 nginx_tls_correo: ""
 nginx_acme_webroot: /var/www/letsencrypt
+# true: "http2 on;" (Nginx >= 1.25.1); false: "listen 443 ssl http2". servidor.yml lo
+# calcula con nginx -v.
+nginx_http2_on: true
 nginx_tls_cert_dir: "/etc/letsencrypt/live/{{ nginx_server_name }}"
 # Strict-Transport-Security en segundos (1 año); 0 lo omite.
 nginx_tls_hsts_segundos: 31536000

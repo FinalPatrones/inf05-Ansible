@@ -5,6 +5,20 @@
     path: "{{ nginx_tls_cert_dir }}/fullchain.pem"
   register: nginx_cert
 
+- name: Leer la versión de Nginx
+  ansible.builtin.command: nginx -v
+  register: nginx_version_salida
+  changed_when: false
+  check_mode: false
+
+# "http2 on;" existe desde Nginx 1.25.1 (Ubuntu 26.04); antes (1.24 en Ubuntu 24.04,
+# la VM de Azure) HTTP/2 se activa con "listen 443 ssl http2".
+- name: Elegir cómo activar HTTP/2
+  ansible.builtin.set_fact:
+    nginx_http2_on: >-
+      {{ (nginx_version_salida.stderr | regex_search('[0-9]+\.[0-9]+\.[0-9]+') | default('1.25.1', true))
+         is version('1.25.1', '>=') }}
+
 - name: Decidir si el server usa TLS
   ansible.builtin.set_fact:
     nginx_tls: "{{ nginx_tls_dominios | length > 0 and nginx_cert.stat.exists }}"

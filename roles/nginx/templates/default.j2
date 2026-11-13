@@ -6,7 +6,9 @@
 	}
 {% endmacro %}
 {% macro certificado() %}
+{% if nginx_http2_on %}
 	http2 on;
+{% endif %}
 	ssl_certificate     {{ nginx_tls_cert_dir }}/fullchain.pem;
 	ssl_certificate_key {{ nginx_tls_cert_dir }}/privkey.pem;
 	ssl_protocols TLSv1.2 TLSv1.3;
@@ -92,8 +94,8 @@ server {
 
 # Alias ({{ nginx_tls_dominios[1:] | join(', ') }}) → nombre canónico.
 server {
-	listen 443 ssl;
-	listen [::]:443 ssl;
+	listen 443 ssl{{ '' if nginx_http2_on else ' http2' }};
+	listen [::]:443 ssl{{ '' if nginx_http2_on else ' http2' }};
 
 	server_name {{ nginx_tls_dominios[1:] | join(' ') }};
 {{ certificado() }}
@@ -132,8 +134,8 @@ server {
 {% endif %}
 server {
 {% if nginx_tls %}
-	listen 443 ssl default_server;
-	listen [::]:443 ssl default_server;
+	listen 443 ssl{{ '' if nginx_http2_on else ' http2' }} default_server;
+	listen [::]:443 ssl{{ '' if nginx_http2_on else ' http2' }} default_server;
 {{ certificado() }}
 {% else %}
 	listen 80 default_server;
