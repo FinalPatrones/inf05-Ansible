@@ -6,6 +6,7 @@ Estados: `[ ]` pendiente · `[~]` en curso · `[x]` hecho (con fecha).
 
 ## Hecho
 
+- [x] 13-nov · Llaves SSH del equipo (Mateo, Laura, Alejandro y Carlos) en `ssh_llaves_autorizadas` para la VM de Azure; las privadas se entregan a cada uno fuera del repo. Rama `feat/inf05/seguridad/llaves-ssh-equipo`.
 - [x] 12-nov · **db15 logs planos diarios (AUD-176):** timer `acciones-ud-logs-diarios` (rol `observabilidad`) que vuelca cada hora la salida de cada contenedor a `/srv/acciones-ud/logs/{servicio}/{servicio}-AAAA-MM-DD.log`, idempotente, con limpieza a 30 días. Alloy → Loki verificado (etiquetas `servicio` y `nivel`, sin relectura ni pérdida al reiniciar). Rama `feat/inf05/observabilidad/logs-diarios-db15`. Apunte `2026-11-12-logs-diarios-db15.md`.
 - [x] 12-nov · `DatosBrokerActualizados` (ms01, E34) enlazado a `ms05.eventos` en `/critico`: corrección de datos de una cuenta rechazada por Alpaca. Rama `fix/inf05/eventos/datos-broker-actualizados`.
 - [x] 09-nov · `TransferenciaRechazada` (ms05) enlazado a `ms06.eventos` en `/critico`: compensación de la saga de fondos. ms08 y ms09 lo reciben por el Shovel (`#`). Rama `fix/inf05/eventos/transferencia-rechazada`.

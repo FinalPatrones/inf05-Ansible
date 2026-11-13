@@ -15,7 +15,11 @@ nginx_frontend_upstream: "http://127.0.0.1:8100"
 firewall_puertos_tcp: [22, 80, 443]
 # Mantener en true hasta que todos tengan llave SSH en ssh_llaves_autorizadas.
 ssh_password_autenticacion: true
-ssh_llaves_autorizadas: []
+ssh_llaves_autorizadas:
+  - "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIM+FT752ItLhRqYKmtOXg8rvnuv4Br1y84K9GiolJrB6 mateo@acciones-ud"
+  - "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAII4A2lRC+PD9NGMHjkjzryVipNIlDzrXXkE5L+LaMCky laura@acciones-ud"
+  - "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILV00Mv2dcxFrA0G2YTPI5cYsV/Z24vjHOImvlE+F9F9 alejandro@acciones-ud"
+  - "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGDPQGPoK3dPX5h1RiB58+DhnBtseR7hROZD1ULSrz/Z carlos@acciones-ud"
 
 # Infisical (bases_datos y secretos_servicios): proyecto DesarrolloAccionesUd,
 # un solo entorno (Production, slug prod) porque hay un único servidor.
