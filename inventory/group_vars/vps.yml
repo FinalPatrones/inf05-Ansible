@@ -32,5 +32,5 @@ infisical_client_secret: "{{ lookup('ansible.builtin.env', 'INFISICAL_CLIENT_SEC
 
 # github_runner
 github_org: FinalPatrones
-runner_nombre: vps-acciones-ud
+runner_nombre: azure-acciones-ud
 runner_etiquetas: acciones-ud
