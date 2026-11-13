@@ -5,7 +5,7 @@ Configuración del servidor de **Acciones UD** como código, con Ansible.
 | Campo | Valor |
 |---|---|
 | ID | inf05 (gestión de configuración del host); componente nuevo, no estaba en el catálogo v1.0 |
-| Servidor | VPS Ubuntu 26.04, `51.161.102.40` (inventario `acciones-ud-vps`) |
+| Servidor | VM de Azure `acciones-ud-vps` (Standard_B2as_v2, 2 vCPU, 8 GB, mexicocentral), Ubuntu 24.04, `172.195.105.49` (inventario `acciones-ud-vps`). Hasta el 13-nov: VPS de OVH `51.161.102.40` |
 | Ejecución | GitHub Actions en el runner self-hosted de la organización (etiqueta `acciones-ud`) |
 | Validación | `make calidad`: sintaxis, `yamllint`, `ansible-lint` (perfil *production*), `shellcheck` y pruebas; corre también en GitHub Actions en cada PR hacia `main` |
 

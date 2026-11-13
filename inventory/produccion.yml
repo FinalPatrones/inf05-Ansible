@@ -6,5 +6,5 @@ all:
     vps:
       hosts:
         acciones-ud-vps:
-          ansible_host: 51.161.102.40
+          ansible_host: 172.195.105.49
           ansible_user: ubuntu
