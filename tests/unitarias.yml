@@ -204,6 +204,19 @@
           - "'ssl_certificate     /etc/letsencrypt/live/accionesud.online/fullchain.pem;' in servidor"
           - "'Strict-Transport-Security \"max-age=31536000\"' in servidor"
           - servidor | regex_findall('include snippets/acciones-ud.conf;') | length == 1
+          - "'http2 on;' in servidor"
+        quiet: true
+
+    - name: Con certificado y Nginx 1.24 (sin "http2 on"), HTTP/2 va en el listen
+      vars:
+        infisical_compartidos: { DOMINIO_PUBLICO: accionesud.online }
+        nginx_tls: true
+        nginx_http2_on: false
+      ansible.builtin.assert:
+        that:
+          - "'http2 on;' not in servidor"
+          - "'listen 443 ssl http2 default_server;' in servidor"
+          - "'listen [::]:443 ssl http2;' in servidor"
         quiet: true
 
     - name: Con dominio y certificado, la documentación solo por la IP
