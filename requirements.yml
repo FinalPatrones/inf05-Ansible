@@ -1,5 +1,12 @@
+# Versiones mínimas: ansible-galaxy no actualiza una colección ya instalada (p. ej. la
+# del paquete de Ubuntu 24.04) si no se pide una versión. docker_compose_v2 necesita
+# community.docker >= 3.8 para wait/wait_timeout.
 collections:
   - name: community.general
+    version: ">=9.0.0"
   - name: ansible.posix
+    version: ">=1.5.4"
   - name: community.docker
+    version: ">=3.10.0"
   - name: community.postgresql
+    version: ">=3.4.0"
