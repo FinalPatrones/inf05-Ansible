@@ -28,7 +28,8 @@ ansible-lint:
 
 # Scripts de shell (respaldos y sus dobles de prueba).
 shellcheck:
-	shellcheck roles/respaldos/files/acciones-ud-respaldo scripts/*.sh tests/respaldos/*
+	shellcheck roles/respaldos/files/acciones-ud-respaldo roles/observabilidad/files/acciones-ud-logs-diarios \
+		scripts/*.sh tests/respaldos/* tests/logs-diarios/*
 
 pruebas:
 	PRUEBA_DIR=$(PRUEBA_DIR) $(ANSIBLE_PLAYBOOK) tests/unitarias.yml

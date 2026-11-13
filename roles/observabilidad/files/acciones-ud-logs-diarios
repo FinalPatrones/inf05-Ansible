@@ -1,0 +1,83 @@
+#!/usr/bin/env bash
+# acciones-ud-logs-diarios — FinalPatrones/inf05-Ansible, rol observabilidad.
+#
+# db15: archivo plano diario por servicio, /srv/acciones-ud/logs/{servicio}/{servicio}-AAAA-MM-DD.log
+# (UTC). Cada hora vuelca lo que escribió cada contenedor acciones-ud-* en la hora
+# anterior completa, leyéndolo de Docker (los ms# escriben a stdout). Es la entrada
+# por lotes de ms14 y una copia que no depende de Loki (db07), que recibe los mismos
+# logs en vivo por Alloy (inf03) desde el socket de Docker.
+#
+# - Idempotente: recuerda la última hora volcada en .ultima-hora; correrlo dos veces
+#   no duplica líneas. Si la VPS estuvo apagada, recupera hasta LOGS_MAX_HORAS horas.
+# - Las líneas van tal cual las escribe el servicio (ms14 parsea la hora de cada
+#   formato). LOGS_CON_HORA=1 antepone la hora de Docker (RFC 3339) a cada línea.
+# - Borra los archivos con más de LOGS_DIAS días; Loki conserva su propia copia.
+#
+# A mano: sudo systemctl start acciones-ud-logs-diarios · journalctl -u acciones-ud-logs-diarios
+set -euo pipefail
+
+LOGS_DIR=${LOGS_DIR:-/srv/acciones-ud/logs}
+LOGS_DIAS=${LOGS_DIAS:-30}
+LOGS_PREFIJO=${LOGS_PREFIJO:-acciones-ud-}
+LOGS_MAX_HORAS=${LOGS_MAX_HORAS:-24}
+LOGS_CON_HORA=${LOGS_CON_HORA:-0}
+LOGS_PROPIETARIO=${LOGS_PROPIETARIO:-}
+# Solo para las pruebas: "ahora" en segundos Unix.
+LOGS_AHORA=${LOGS_AHORA:-$(date -u +%s)}
+
+estado="$LOGS_DIR/.ultima-hora"
+hasta=$(( LOGS_AHORA / 3600 * 3600 )) # inicio de la hora en curso: se vuelcan horas completas
+desde=$(( hasta - 3600 ))
+if [[ -s "$estado" ]]; then
+  desde=$(<"$estado")
+fi
+minimo=$(( hasta - LOGS_MAX_HORAS * 3600 ))
+if (( desde < minimo )); then
+  echo "Hay más de $LOGS_MAX_HORAS horas sin volcar: se recupera desde $(date -u -d "@$minimo" +%FT%TZ)" >&2
+  desde=$minimo
+fi
+
+mkdir -p "$LOGS_DIR"
+opciones=()
+if [[ $LOGS_CON_HORA == 1 ]]; then
+  opciones+=(--timestamps)
+fi
+
+# Contenedores detenidos incluidos: sus logs siguen en Docker hasta que se borran.
+mapfile -t contenedores < <(docker ps -a --format '{{.Names}}' | grep "^${LOGS_PREFIJO}" | sort || true)
+
+lineas_total=0
+for (( hora = desde; hora < hasta; hora += 3600 )); do
+  inicio=$(date -u -d "@$hora" +%FT%TZ)
+  fin=$(date -u -d "@$(( hora + 3600 ))" +%FT%TZ)
+  dia=$(date -u -d "@$hora" +%F)
+  for contenedor in "${contenedores[@]}"; do
+    servicio=${contenedor#"$LOGS_PREFIJO"}
+    carpeta="$LOGS_DIR/$servicio"
+    archivo="$carpeta/$servicio-$dia.log"
+    temporal=$(mktemp)
+    # stdout y stderr del contenedor van al mismo archivo, como los ve `docker logs`.
+    if docker logs "${opciones[@]}" --since "$inicio" --until "$fin" "$contenedor" >"$temporal" 2>&1; then
+      if [[ -s "$temporal" ]]; then
+        mkdir -p "$carpeta"
+        cat "$temporal" >>"$archivo"
+        lineas_total=$(( lineas_total + $(wc -l <"$temporal") ))
+      fi
+    else
+      echo "No se pudieron leer los logs de $contenedor ($inicio): $(head -c 200 "$temporal")" >&2
+    fi
+    rm -f "$temporal"
+  done
+  # La hora queda volcada para todos: se avanza el estado (escritura atómica).
+  echo $(( hora + 3600 )) >"$estado.tmp"
+  mv "$estado.tmp" "$estado"
+done
+
+find "$LOGS_DIR" -type f -name '*.log' -mtime +"$LOGS_DIAS" -delete
+find "$LOGS_DIR" -mindepth 1 -type d -empty -delete
+
+if [[ -n $LOGS_PROPIETARIO ]]; then
+  chown -R "$LOGS_PROPIETARIO:$LOGS_PROPIETARIO" "$LOGS_DIR"
+fi
+
+echo "db15: ${#contenedores[@]} contenedores, $(( (hasta - desde) / 3600 )) horas, $lineas_total líneas"

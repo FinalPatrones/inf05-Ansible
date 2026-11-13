@@ -1,0 +1,18 @@
+# {{ ansible_managed }} — FinalPatrones/inf05-Ansible, rol observabilidad.
+# db15: vuelca cada hora los logs de los contenedores acciones-ud-* a archivos diarios.
+# A mano: sudo systemctl start acciones-ud-logs-diarios · journalctl -u acciones-ud-logs-diarios
+[Unit]
+Description=Acciones UD: logs planos diarios por servicio (db15)
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/acciones-ud-logs-diarios
+Environment=LOGS_DIR={{ obs_logs_dir }}
+Environment=LOGS_DIAS={{ obs_logs_dias }}
+Environment=LOGS_PROPIETARIO={{ usuario_servicio }}
+# Que no le quite CPU ni disco a los ms# en una VPS de 4 GB.
+Nice=10
+IOSchedulingClass=idle
+TimeoutStartSec=15min

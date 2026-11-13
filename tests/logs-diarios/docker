@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# Doble de `docker` para probar acciones-ud-logs-diarios sin Docker:
+#   docker ps -a --format …             → tres contenedores de Acciones UD y uno ajeno
+#   docker logs [--timestamps] --since S --until E <contenedor>
+# ms01 escribe una línea por hora (con la hora pedida), ms14 nada y "roto" falla.
+# Cada llamada a logs queda en $PRUEBA_DIR/docker.llamadas.
+case "$1" in
+  ps) printf 'acciones-ud-ms01\nacciones-ud-ms14\nacciones-ud-roto\notro-proyecto\n' ;;
+  logs)
+    shift
+    hora=""
+    prefijo=""
+    while [[ $# -gt 1 ]]; do
+      case "$1" in
+        --timestamps) prefijo="2026-01-01T00:00:00.000000000Z " ;;
+        --since) hora=$2; shift ;;
+      esac
+      shift
+    done
+    echo "$1 $hora" >>"${PRUEBA_DIR:?}/docker.llamadas"
+    case "$1" in
+      acciones-ud-ms01) echo "${prefijo}$hora  INFO 1 --- [ms01] : linea de $hora" ;;
+      acciones-ud-roto) echo "Error response from daemon: No such container" >&2; exit 1 ;;
+    esac
+    ;;
+  *) exit 1 ;;
+esac

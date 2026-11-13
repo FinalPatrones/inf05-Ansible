@@ -1,0 +1,12 @@
+# {{ ansible_managed }} — FinalPatrones/inf05-Ansible, rol observabilidad.
+[Unit]
+Description=Acciones UD: volcado horario de los logs a db15
+
+[Timer]
+# Minuto 2 de cada hora: la hora anterior ya está completa en Docker.
+OnCalendar=*-*-* *:02:00
+# Si la VPS estaba apagada, corre al arrancar (el script recupera las horas pendientes).
+Persistent=true
+
+[Install]
+WantedBy=timers.target
