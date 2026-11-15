@@ -11,6 +11,8 @@
 #   AAAA-MM-DD/manifiesto.sha256            sha256 de cada archivo; se sube de último
 #
 # Sin AGE_DESTINATARIO los archivos quedan en claro (0600, root) y NUNCA se suben.
+# Al terminar (bien o mal) deja RESPALDOS_ESTADO (JSON, 0644) para que la administración vea
+# el último respaldo sin entrar a la VPS: ms14 lo lee de la carpeta de logs (db15).
 # La configuración llega de RESPALDOS_CONFIG (la escribe el rol desde Infisical).
 # RESPALDOS_DOCKER, RESPALDOS_CURL y RESPALDOS_AGE permiten reemplazar los comandos en las pruebas.
 set -euo pipefail
@@ -33,8 +35,26 @@ AZURE_BLOB_CUENTA=${AZURE_BLOB_CUENTA:-}
 AZURE_BLOB_CONTENEDOR=${AZURE_BLOB_CONTENEDOR:-}
 AZURE_BLOB_SAS=${AZURE_BLOB_SAS:-}
 AZURE_BLOB_SAS=${AZURE_BLOB_SAS#\?}
+ESTADO=${RESPALDOS_ESTADO:-}
 
-log() { printf 'respaldo %s: %s\n' "$FECHA" "$*"; }
+ETAPA=inicio AZURE=no TAMANO='' ULTIMO=''
+log() { ULTIMO="$*"; printf 'respaldo %s: %s\n' "$FECHA" "$*"; }
+
+json() { local t=${1//\\/\\\\}; t=${t//\"/\\\"}; printf '"%s"' "${t//$'\n'/ }"; }
+escribir_estado() {
+  [ -n "$ESTADO" ] || return 0
+  local dir
+  dir=$(dirname "$ESTADO")
+  mkdir -p "$dir" && chmod 0755 "$dir"
+  {
+    printf '{"fecha":%s,"terminadoEn":%s,"resultado":%s,"etapa":%s,' \
+      "$(json "$FECHA")" "$(json "$(date -u +%FT%TZ)")" "$(json "$1")" "$(json "$ETAPA")"
+    printf '"azure":%s,"cifrado":%s,"tamano":%s,"detalle":%s}\n' \
+      "$(json "$AZURE")" "$(json "${CIFRADO:-no}")" "$(json "$TAMANO")" "$(json "$2")"
+  } >"$ESTADO.tmp"
+  chmod 0644 "$ESTADO.tmp"
+  mv "$ESTADO.tmp" "$ESTADO"
+}
 
 if [ -n "$AGE_DESTINATARIO" ]; then EXT=.age CIFRADO=si; else EXT='' CIFRADO=no; fi
 cifrar() {
@@ -45,9 +65,18 @@ TMP="$RESPALDOS_DIR/.en-curso-$FECHA"
 DEST="$RESPALDOS_DIR/$FECHA"
 rm -rf "$TMP"
 mkdir -p "$TMP/db01" "$TMP/db03"
-trap 'rm -rf "$TMP"' EXIT
+al_salir() {
+  local codigo=$?
+  rm -rf "$TMP"
+  if [ "$codigo" -ne 0 ]; then
+    [ "$ETAPA" = azure ] && AZURE=error
+    escribir_estado error "Falló en la etapa $ETAPA (código $codigo). ${ULTIMO}"
+  fi
+}
+trap al_salir EXIT
 
 # --- db01 PostgreSQL --------------------------------------------------------------
+ETAPA=db01
 psql_db01() { "$DOCKER" exec "$DB01_CONTENEDOR" psql -U postgres -d postgres -AtX -v ON_ERROR_STOP=1 -c "$1"; }
 
 "$DOCKER" exec "$DB01_CONTENEDOR" pg_dumpall -U postgres --globals-only | cifrar >"$TMP/db01/globales.sql$EXT"
@@ -60,6 +89,7 @@ done
 log "db01: ${#BASES[@]} bases (${BASES[*]})"
 
 # --- db03 MongoDB -----------------------------------------------------------------
+ETAPA=db03
 # Las credenciales de root ya están en el entorno del contenedor (db03.env); no pasan por el host.
 # shellcheck disable=SC2016
 "$DOCKER" exec "$DB03_CONTENEDOR" sh -c 'exec mongodump --quiet --archive --gzip \
@@ -68,6 +98,7 @@ log "db01: ${#BASES[@]} bases (${BASES[*]})"
 log "db03: volcado completo"
 
 # --- Manifiesto y publicación local -------------------------------------------------
+ETAPA=local
 ( cd "$TMP" && find . -type f -printf '%P\0' | sort -z | xargs -0 sha256sum ) >"$RESPALDOS_DIR/.manifiesto-$FECHA"
 mv "$RESPALDOS_DIR/.manifiesto-$FECHA" "$TMP/manifiesto.sha256"
 for f in "$TMP"/db01/* "$TMP"/db03/*; do
@@ -75,8 +106,8 @@ for f in "$TMP"/db01/* "$TMP"/db03/*; do
 done
 rm -rf "$DEST"
 mv "$TMP" "$DEST"
-trap - EXIT
-log "local: $DEST ($(du -sh "$DEST" | cut -f1))"
+TAMANO=$(du -sh "$DEST" | cut -f1)
+log "local: $DEST ($TAMANO)"
 
 # --- Copia fuera de la VPS (db21, Azure Blob) ------------------------------------------
 subir() {
@@ -92,7 +123,7 @@ subir() {
       -H "Content-MD5: $md5" -H "x-ms-meta-sha256: $sha"
 }
 
-AZURE=no
+ETAPA=azure
 if [ -n "$AZURE_BLOB_CUENTA" ] && [ -n "$AZURE_BLOB_CONTENEDOR" ] && [ -n "$AZURE_BLOB_SAS" ]; then
   if [ -z "$AGE_DESTINATARIO" ]; then
     log "Azure configurado pero sin AGE_DESTINATARIO: no se sube nada en claro"
@@ -110,6 +141,7 @@ else
 fi
 
 # --- Retención local --------------------------------------------------------------
+ETAPA=retencion
 LIMITE=$(date -d "$FECHA - $RETENCION days" +%F)
 for d in "$RESPALDOS_DIR"/20??-??-??; do
   [ -d "$d" ] || continue
@@ -118,4 +150,6 @@ done
 rm -rf "$RESPALDOS_DIR"/.en-curso-* "$RESPALDOS_DIR"/.manifiesto-*
 
 printf 'fecha=%s\nazure=%s\ncifrado=%s\n' "$FECHA" "$AZURE" "$CIFRADO" >"$RESPALDOS_DIR/ultimo-respaldo"
+ETAPA=fin
 log "terminado (azure=$AZURE)"
+escribir_estado ok "$ULTIMO"
