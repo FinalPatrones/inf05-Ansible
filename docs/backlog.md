@@ -6,6 +6,7 @@ Estados: `[ ]` pendiente · `[~]` en curso · `[x]` hecho (con fecha).
 
 ## Hecho
 
+- [x] 15-nov · Usuario `ms14` append-only en db06 (`logs-*`) para la tubería de logs (AUD-207, S6-10b). Rama `feat/inf05/bases-datos/db06-usuario-ms14`. Apunte `2026-11-15-db06-usuario-ms14.md`.
 - [x] 14-nov · El respaldo deja `logs/respaldos/estado.json` (0644) con el resultado, la etapa en que falló y si llegó a Azure, para que la administración lo vea (ms14 `GET /admin/tuberia/respaldos`). Rama `feat/inf05/respaldos/estado-json`. Apunte `2026-11-14-estado-respaldo.md`.
 - [x] 13-nov · Llaves SSH del equipo (Mateo, Laura, Alejandro y Carlos) en `ssh_llaves_autorizadas` para la VM de Azure; las privadas se entregan a cada uno fuera del repo. Rama `feat/inf05/seguridad/llaves-ssh-equipo`.
 - [x] 12-nov · **db15 logs planos diarios (AUD-176):** timer `acciones-ud-logs-diarios` (rol `observabilidad`) que vuelca cada hora la salida de cada contenedor a `/srv/acciones-ud/logs/{servicio}/{servicio}-AAAA-MM-DD.log`, idempotente, con limpieza a 30 días. Alloy → Loki verificado (etiquetas `servicio` y `nivel`, sin relectura ni pérdida al reiniciar). Rama `feat/inf05/observabilidad/logs-diarios-db15`. Apunte `2026-11-12-logs-diarios-db15.md`.
