@@ -391,6 +391,9 @@
     prueba_base: "{{ lookup('ansible.builtin.env', 'PRUEBA_DIR') | default('/tmp/inf05-pruebas', true) }}/respaldos"
     respaldos_config_dir: "{{ prueba_base }}/config"
     respaldos_dir: "{{ prueba_base }}/backups"
+    respaldos_estado: "{{ prueba_base }}/logs/respaldos/estado.json"
+    # Se evalúa en cada uso: siempre el último estado.json escrito.
+    estado_respaldo: "{{ lookup('ansible.builtin.file', respaldos_estado) | from_json }}"
     respaldos_propietario: "{{ lookup('ansible.builtin.env', 'USER') }}"
     infisical_entorno: prod
     script: "{{ playbook_dir }}/../roles/respaldos/files/acciones-ud-respaldo"
@@ -411,6 +414,7 @@
       RESPALDOS_CURL: "{{ dobles }}/curl"
       RESPALDOS_AGE: "{{ dobles }}/age"
       RESPALDOS_FECHA: "2026-11-09"
+      RESPALDOS_ESTADO: "{{ respaldos_estado }}"
       PRUEBA_DIR: "{{ prueba_base }}"
   tasks:
     - name: Preparar la carpeta de prueba
@@ -451,6 +455,9 @@
           - lookup('ansible.builtin.file', respaldos_dir ~ '/2026-11-09/db03/db03.archive.gz') == 'archivo de mongodump'
           - lookup('ansible.builtin.file', respaldos_dir ~ '/ultimo-respaldo') == "fecha=2026-11-09\nazure=no\ncifrado=no"
           - "'sin copia fuera de la VPS' in prueba_local.stdout"
+          - estado_respaldo.resultado == 'ok'
+          - estado_respaldo.azure == 'no'
+          - lookup('ansible.builtin.pipe', 'stat -c %a ' ~ respaldos_estado) == '644'
           - lookup('ansible.builtin.fileglob', prueba_base ~ '/curl.urls', wantlist=true) == []
         quiet: true
 
@@ -501,6 +508,7 @@
           - lookup('ansible.builtin.file', prueba_base ~ '/curl.args') is not search('sig=')
           - lookup('ansible.builtin.file', prueba_base ~ '/curl.args') is search('Content-MD5:')
           - lookup('ansible.builtin.file', respaldos_dir ~ '/ultimo-respaldo') == "fecha=2026-11-09\nazure=si\ncifrado=si"
+          - "(estado_respaldo | combine({'resultado': 'ok', 'azure': 'si', 'cifrado': 'si', 'etapa': 'fin'})) == estado_respaldo"
           # Retención de 7 días: se borra el 1 y se conserva el 2; no quedan temporales.
           - lookup('ansible.builtin.pipe', 'ls -A ' ~ respaldos_dir) | split('\n') == ['2026-11-02', '2026-11-09', 'ultimo-respaldo']
         quiet: true
@@ -530,6 +538,8 @@
           ansible.builtin.assert:
             that:
               - "'no se sube nada en claro' in ansible_failed_result.stdout"
+              - "(estado_respaldo | combine({'resultado': 'error', 'etapa': 'azure', 'azure': 'error'})) == estado_respaldo"
+              - estado_respaldo.detalle is search('no se sube nada en claro')
               - lookup('ansible.builtin.pipe', 'ls -A ' ~ prueba_base ~ '/azure') == '2026-11-09'
             quiet: true
 
@@ -547,6 +557,7 @@
           ansible.builtin.assert:
             that:
               - "'no tiene bases' in ansible_failed_result.stdout"
+              - "(estado_respaldo | combine({'resultado': 'error', 'etapa': 'db01', 'fecha': '2026-11-11'})) == estado_respaldo"
               # Ni la carpeta del día ni la temporal (.en-curso-*).
               - lookup('ansible.builtin.pipe', 'ls -A ' ~ respaldos_dir) is not search('2026-11-11')
             quiet: true

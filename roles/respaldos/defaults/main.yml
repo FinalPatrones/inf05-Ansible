@@ -5,6 +5,9 @@ respaldos_dir: "{{ acciones_ud_base }}/backups"
 respaldos_config_dir: "{{ acciones_ud_base }}/config"
 # Días que se conservan en la VPS; la retención larga es la de Azure (regla de ciclo de vida).
 respaldos_retencion_dias: 7
+# Resultado del último respaldo en JSON (0644) dentro de db15, la carpeta de logs que ms14
+# monta en solo lectura: la administración lo ve en Integraciones sin entrar a la VPS.
+respaldos_estado: "{{ acciones_ud_base }}/logs/respaldos/estado.json"
 # Dueño del archivo de configuración (las pruebas lo cambian por el usuario actual).
 respaldos_propietario: root
 
