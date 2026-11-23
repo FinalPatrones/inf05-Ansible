@@ -6,6 +6,7 @@ Estados: `[ ]` pendiente · `[~]` en curso · `[x]` hecho (con fecha).
 
 ## Hecho
 
+- [x] 22-nov · `DatosIdentificacionActualizados` enlazado a `ms05.eventos` y `CuentaBrokerActualizada` / `ActualizacionBrokerRechazada` a `ms01.eventos` en `/critico` (S6-36). Rama `fix/inf05/eventos/datos-identificacion-actualizados`. Apunte `2026-11-22-datos-identificacion-actualizados.md`.
 - [x] 15-nov · Usuario `ms14` append-only en db06 (`logs-*`) para la tubería de logs (AUD-207, S6-10b). Rama `feat/inf05/bases-datos/db06-usuario-ms14`. Apunte `2026-11-15-db06-usuario-ms14.md`.
 - [x] 14-nov · El respaldo deja `logs/respaldos/estado.json` (0644) con el resultado, la etapa en que falló y si llegó a Azure, para que la administración lo vea (ms14 `GET /admin/tuberia/respaldos`). Rama `feat/inf05/respaldos/estado-json`. Apunte `2026-11-14-estado-respaldo.md`.
 - [x] 13-nov · Llaves SSH del equipo (Mateo, Laura, Alejandro y Carlos) en `ssh_llaves_autorizadas` para la VM de Azure; las privadas se entregan a cada uno fuera del repo. Rama `feat/inf05/seguridad/llaves-ssh-equipo`.
