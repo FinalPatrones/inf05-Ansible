@@ -115,11 +115,15 @@ inf02_publicadores:
 # La clave de enrutamiento es el nombre del evento; "#" recibe todos.
 inf02_consumidores:
   critico:
-    ms01: [UsuarioRestringido, RestriccionLevantada, SuscripcionActivada, SuscripcionCancelada, CuentaBrokerCreada]
+    # S6-36: respuestas de ms05 a la edición de datos.
+    ms01: [UsuarioRestringido, RestriccionLevantada, SuscripcionActivada, SuscripcionCancelada,
+           CuentaBrokerCreada, CuentaBrokerActualizada, ActualizacionBrokerRechazada]
     ms04: [OrdenEjecutada, OrdenEjecucionParcial, OrdenRechazada, MercadoAbierto, MercadoCerrado,
            HorarioMercadoCambiado, OrdenFirmada, UsuarioEstadoCambiado, UsuarioRestringido, RestriccionLevantada]
     # DatosBrokerActualizados (ms01, E34): el usuario corrigió sus datos; ms05 reintenta la cuenta en Alpaca.
-    ms05: [OrdenLista, UsuarioRegistrado, FondosDepositados, FondosRetirados, DatosBrokerActualizados]
+    # S6-36: el usuario editó datos de identificación; ms05 los actualiza en Alpaca.
+    ms05: [OrdenLista, UsuarioRegistrado, FondosDepositados, FondosRetirados, DatosBrokerActualizados,
+           DatosIdentificacionActualizados]
     # TransferenciaRechazada (ms05): compensación de la saga de fondos, ms06 revierte el movimiento.
     ms06: [OrdenEjecutada, OrdenEjecucionParcial, OrdenCancelada, OrdenRechazada, TransferenciaRechazada]
   soporte:
