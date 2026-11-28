@@ -227,3 +227,9 @@ Luego se hace push a `main` de `inf04-Despliegue` y de cada `msNN-*` para desple
 4. Apuntar el registro A de `accionesud.online` y `www` a `51.161.102.40` en OVH (hoy van a `213.186.33.5`, el estacionamiento de OVH) y no crear un registro AAAA que apunte a otro lado; hasta entonces no se emite el certificado.
 5. Completar las bases: db02 hoy es lógica (`db02_host: db01`, misma base del servicio; la VPS no aguanta una réplica por streaming), respaldos diarios de db01 y db03 hacia db16 y su copia fuera de la VPS.
 6. inf02 está en la red `acciones-ud-datos`, no en `backend` como dice el catálogo, para que los ms# lo alcancen por la misma red que las bases; actualizar el catálogo o separarlo cuando exista la red `backend` compartida.
+
+## Licencia
+
+Software propietario. © 2026 Daniel Mateo Ballesteros Molina, Carlos Alberto Barriga Gamez, Laura Culma y Alejandro Nuñez. Todos los derechos reservados.
+
+No se permite usar, copiar, modificar, distribuir ni desplegar este código sin autorización escrita de los titulares. El docente y los evaluadores de la Universidad Distrital pueden consultarlo y ejecutarlo para revisarlo y calificarlo. Las dependencias de terceros conservan sus propias licencias. Las condiciones completas están en [`LICENSE`](LICENSE).
